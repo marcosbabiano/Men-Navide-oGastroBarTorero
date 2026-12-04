@@ -9,6 +9,7 @@ import type { Scene } from '../../shared/signage.ts';
 import { eventDateParts, menuPages, upcomingEvents } from './engine.ts';
 import { Letters, Logo, Photo, Qr, type SceneProps, Sparkles, Star } from './common.tsx';
 import { LogoLight, PartyLights } from './lights.tsx';
+import { RaffleSceneView } from './raffle.tsx';
 
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 
@@ -292,6 +293,8 @@ export function SceneView(props: Omit<SceneProps, 'scene'> & { scene: Scene }) {
       return <LogoScene {...props} scene={s} />;
     case 'party':
       return <PartyScene {...props} scene={s} />;
+    case 'raffle':
+      return <RaffleSceneView {...props} scene={s} />;
   }
 }
 

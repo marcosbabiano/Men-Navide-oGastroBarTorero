@@ -20,6 +20,7 @@ import {
   madridTime,
   PARTY_PRESETS,
 } from '../../shared/signage.ts';
+import { raffleFinished, rafflePages } from '../../shared/raffle.ts';
 
 export interface SceneData {
   content: SiteContent;
@@ -108,6 +109,7 @@ export function sceneSteps(scene: Scene, data: SceneData, at: Date): number {
   if (scene.type === 'menus') return menuPages(scene, data.content).length;
   if (scene.type === 'photos') return scene.images.filter((i) => data.media[i.asset]).length;
   if (scene.type === 'events') return upcomingEvents(data.events, at, scene.max).length ? 1 : 0;
+  if (scene.type === 'raffle') return raffleFinished(scene, at) ? 0 : rafflePages(scene).length;
   if (scene.type === 'event') return data.events.some((e) => e.id === scene.eventId && eventPromoted(e, at)) ? 1 : 0;
   return 1;
 }
@@ -122,7 +124,8 @@ export function imageUrl(asset: MediaAsset | undefined, width = 1920): string | 
 export function sceneImages(scene: Scene, data: SceneData, at: Date): string[] {
   const urls: (string | null)[] = [];
   const logo = data.content.campaign.logo;
-  if (logo && (scene.type === 'logo' || scene.type === 'party' || (scene.type === 'message' && scene.showLogo))) urls.push(imageUrl(data.media[logo.asset], 1280));
+  if (scene.type === 'raffle' && scene.photo) urls.push(imageUrl(data.media[scene.photo.asset], 1280));
+  if (logo && (scene.type === 'logo' || scene.type === 'party' || (scene.type === 'raffle' && scene.showLogo) || (scene.type === 'message' && scene.showLogo))) urls.push(imageUrl(data.media[logo.asset], 1280));
   if (scene.type === 'photos') urls.push(...scene.images.slice(0, 2).map((i) => imageUrl(data.media[i.asset])));
   if (scene.type === 'message' && scene.background) urls.push(imageUrl(data.media[scene.background.asset]));
   if (scene.type === 'menus') {

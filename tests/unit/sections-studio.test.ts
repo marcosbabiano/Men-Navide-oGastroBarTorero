@@ -66,8 +66,8 @@ describe('estructura de secciones', () => {
 describe('plantillas del Estudio', () => {
   const pub = toPublicContent(createSeedContent());
   const ctx: TemplateContext = { menus: pub.menus, theme: DEFAULT_THEME, year: 2026, businessName: 'GastroBar Torero', heroAsset: 'hero-ornament', photoAsset: 'sliced-meat' };
-  it('las 10 plantillas generan diseños válidos con las dimensiones de su formato', () => {
-    expect(TEMPLATES).toHaveLength(11);
+  it('las 14 plantillas generan diseños válidos con las dimensiones de su formato', () => {
+    expect(TEMPLATES).toHaveLength(14);
     for (const t of TEMPLATES) {
       const d = createDesignFromTemplate(t, ctx, { id: `d-${t.id}`, now: '2026-11-08T00:00:00Z' });
       const r = designSchema.safeParse(d);

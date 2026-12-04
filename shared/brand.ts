@@ -109,6 +109,26 @@ export const ORNAMENTS = {
       { d: 'M8 66 C20 72 40 72 52 66', mode: 'stroke' },
     ],
   },
+  chest: {
+    label: 'Baúl',
+    box: [600, 520],
+    paths: [
+      { d: 'M70 250 H530 V456 Q530 470 516 470 H84 Q70 470 70 456 Z M70 216 V136 Q300 36 530 136 V216 Z M70 202 H530 M70 298 H530 M70 424 H530', mode: 'stroke' },
+      { d: 'M86 250 V470 M114 250 V470 M196 250 V470 M224 250 V470 M376 250 V470 M404 250 V470 M486 250 V470 M514 250 V470 M86 216 V121.6 M114 216 V114.9 M196 216 V102.1 M224 216 V97.6 M376 216 V97.6 M404 216 V102.1 M486 216 V114.9 M514 216 V121.6', mode: 'stroke' },
+      { d: 'M262 286 H338 V352 Q338 380 300 394 Q262 380 262 352 Z M296 330 L293 356 H307 L304 330 Z', mode: 'stroke' },
+      { d: 'M300 317 m-9 0 a9 9 0 1 0 18 0 a9 9 0 1 0 -18 0', mode: 'fill' },
+    ],
+  },
+  chestFill: {
+    label: 'Baúl (silueta)',
+    box: [600, 520],
+    paths: [{ d: 'M70 250 H530 V456 Q530 470 516 470 H84 Q70 470 70 456 Z M70 216 V136 Q300 36 530 136 V216 Z', mode: 'fill' }],
+  },
+  rays: {
+    label: 'Rayos de luz',
+    box: [200, 200],
+    paths: [{ d: 'M100 200 L-95.8 159.1 L-90.0 137.5 Z M100 200 L-78.5 109.8 L-67.4 90.5 Z M100 200 L-49.1 66.7 L-33.3 50.9 Z M100 200 L-9.5 32.6 L9.8 21.5 Z M100 200 L37.5 10.0 L59.1 4.2 Z M100 200 L88.8 0.3 L111.2 0.3 Z M100 200 L140.9 4.2 L162.5 10.0 Z M100 200 L190.2 21.5 L209.5 32.6 Z M100 200 L233.3 50.9 L249.1 66.7 Z M100 200 L267.4 90.5 L278.5 109.8 Z M100 200 L290.0 137.5 L295.8 159.1 Z', mode: 'fill' }],
+  },
 } satisfies Record<string, OrnamentDef>;
 
 export type OrnamentId = keyof typeof ORNAMENTS;

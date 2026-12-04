@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import type { MediaAsset, Menu } from '../../../shared/schema.ts';
 import type { TemplateContext } from '../../../shared/studio-templates.ts';
 import { sanitizeMenu } from '../../../shared/public.ts';
+import type { RaffleData, RaffleScene } from '../../../shared/raffle.ts';
+import { adminApi } from '../api.ts';
 import { useStore } from '../store.tsx';
 import { loadBrandFonts } from './DesignCanvas.tsx';
 
@@ -13,6 +15,21 @@ import { loadBrandFonts } from './DesignCanvas.tsx';
 export function useStudioData() {
   const { content, media } = useStore();
   const [fontsReady, setFontsReady] = useState(false);
+  // Sorteos de las pantallas: alimentan las plantillas «Sorteo» (con «?r=<escena>» se elige uno concreto).
+  const [raffles, setRaffles] = useState<RaffleScene[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    adminApi
+      .signage()
+      .then((s) => alive && setRaffles(s.config.scenes.filter((x): x is RaffleScene => x.type === 'raffle')))
+      .catch(() => alive && setRaffles([]));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const wanted = new URLSearchParams(location.hash.split('?')[1] ?? '').get('r');
+  const raffle: RaffleData | null =
+    raffles?.find((r) => r.id === wanted) ?? raffles?.find((r) => r.status === 'published') ?? raffles?.[0] ?? null;
   const error = '';
   const menus = useMemo<Menu[]>(
     () =>
@@ -33,8 +50,10 @@ export function useStudioData() {
   const mediaMap = useMemo(() => new Map<string, MediaAsset>(media.map((m) => [m.id, m])), [media]);
   const logo = content.campaign.logo ? mediaMap.get(content.campaign.logo.asset) : undefined;
 
-  const ctx: TemplateContext | null = fontsReady
+  const ready = fontsReady && raffles !== null;
+  const ctx: TemplateContext | null = ready
     ? {
+        raffle,
         menus,
         theme: content.campaign.theme,
         year: content.campaign.year,
@@ -44,5 +63,5 @@ export function useStudioData() {
       }
     : null;
 
-  return { ready: fontsReady, menus, ctx, mediaMap, logo, theme: content.campaign.theme, error };
+  return { ready, menus, ctx, mediaMap, logo, theme: content.campaign.theme, error };
 }

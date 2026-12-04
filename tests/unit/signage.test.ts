@@ -153,7 +153,7 @@ describe('modelo y escenas', () => {
     const at = new Date('2026-12-10T19:00:00Z');
     const habitual = buildTimeline(c, { source: 'default', playlistId: 'programa-habitual', sceneId: null, party: null, scheduleId: null }, data, at);
     expect(habitual.map((e) => e.scene.id)).not.toContain('escena-eventos'); // sin eventos
-    expect(habitual.length).toBe(3);
+    expect(habitual.length).toBe(4); // logo, fotos, sorteo y bienvenida
     const empty = buildTimeline({ ...c, playlists: [{ id: 'vacia', name: 'v', loop: true, items: [] }] }, { source: 'fixed', playlistId: 'vacia', sceneId: null, party: null, scheduleId: null }, data, at);
     expect(empty).toHaveLength(1);
     expect(empty[0].scene.type).toBe('logo');

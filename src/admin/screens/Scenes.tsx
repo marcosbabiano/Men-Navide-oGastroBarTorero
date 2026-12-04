@@ -16,8 +16,10 @@ import {
   SCENE_TYPES,
   type SceneType,
   type SignageEvent,
+  defaultRaffle,
   eventPromoted,
 } from '../../../shared/signage.ts';
+import { RaffleEditor } from './RaffleEditor.tsx';
 import { Badge, Card, PageHeader, Select, TextArea, TextField, Toggle, useConfirm } from '../ui.tsx';
 import { ImagePicker } from '../media.tsx';
 import { navigate } from '../router.ts';
@@ -34,6 +36,7 @@ const TYPE_HINT: Record<SceneType, string> = {
   party: 'Focos y haces de luz en tiempo real para la noche.',
   message: 'Un mensaje con animación tipográfica.',
   booking: 'Invitación a reservar con código QR.',
+  raffle: 'Sorteo del Baúl de Navidad: luces, baúl dorado y números que giran.',
 };
 
 const MOOD_LABEL = { warm: 'Cálido', christmas: 'Navidad', night: 'Noche' } as const;
@@ -58,6 +61,8 @@ export function newScene(type: SceneType, cfg: { events: SignageEvent[] }): Scen
       return { ...base, type, text: 'Tu mensaje', subtext: '', style: 'elegant', showLogo: true, background: null, accent: '#c9a96e', animation: 'reveal' };
     case 'booking':
       return { ...base, type, duration: 14, title: 'Reserva tu mesa', subtext: 'Escanea el código con el móvil', showQr: true };
+    case 'raffle':
+      return { ...base, ...defaultRaffle(), name: 'Sorteo · Baúl de Navidad' };
   }
 }
 
@@ -111,6 +116,13 @@ export function ScenesList() {
           Eventos
         </a>
       </div>
+      {!config.scenes.some((s) => s.type === 'raffle') && !creating && (
+        <Card title="Nuevo: Sorteo del Baúl de Navidad" description="Una escena de lujo con el baúl dorado, luces y los datos del sorteo (2 € la participación, 5 números, 3 últimas cifras del Sorteo del Niño, premio de 400 €).">
+          <button type="button" className="abtn abtn--primary abtn--small" onClick={() => create('raffle')}>
+            Crear la escena del sorteo
+          </button>
+        </Card>
+      )}
       {creating && (
         <Card title="Elige el tipo de escena">
           <div className="stypes">
@@ -133,7 +145,7 @@ export function ScenesList() {
               <h2>{s.name}</h2>
               <p className="muted">
                 {SCENE_TYPE_LABEL[s.type]} · {fmtDuration(s.duration)}
-                {s.type === 'menus' || s.type === 'photos' ? ' por paso' : ''}
+                {s.type === 'menus' || s.type === 'photos' || s.type === 'raffle' ? ' por paso' : ''}
               </p>
               <p>
                 <Badge tone={s.status === 'published' ? 'ok' : 'draft'}>{s.status === 'published' ? 'Publicada' : 'Borrador'}</Badge>{' '}
@@ -163,6 +175,7 @@ export function SceneEditor({ id }: { id: string }) {
   const { config, update, data, command, screens } = useSignage();
   const { content } = data;
   const [replay, setReplay] = useState(0);
+  const [previewStep, setPreviewStep] = useState<number | null>(null);
   const scene = config.scenes.find((s) => s.id === id);
   if (!scene) {
     return (
@@ -213,7 +226,7 @@ export function SceneEditor({ id }: { id: string }) {
             />
             <div className="grid-2">
               <NumberField
-                label={scene.type === 'menus' || scene.type === 'photos' ? 'Duración de cada paso' : 'Duración'}
+                label={scene.type === 'raffle' ? 'Duración de cada diapositiva' : scene.type === 'menus' || scene.type === 'photos' ? 'Duración de cada paso' : 'Duración'}
                 value={scene.duration}
                 min={4}
                 max={600}
@@ -338,6 +351,8 @@ export function SceneEditor({ id }: { id: string }) {
             </Card>
           )}
 
+          {scene.type === 'raffle' && <RaffleEditor scene={scene} set={set} previewStep={previewStep} onPreviewStep={(n) => { setPreviewStep(n); setReplay((r) => r + 1); }} />}
+
           {scene.type === 'booking' && (
             <Card title="Reservas" description={`El código QR enlaza a la plataforma de reservas configurada en Local (${content.booking.url}).`}>
               <TextField label="Titular" value={scene.title} max={120} onChange={(v) => set((s) => void (s.type === 'booking' && (s.title = v)))} />
@@ -348,7 +363,7 @@ export function SceneEditor({ id }: { id: string }) {
         </div>
         <aside className="seditor__preview">
           <div className="seditor__sticky">
-            <ScenePreview scene={scene} data={data} quality={scene.type === 'party' || scene.type === 'logo' ? 'balanced' : 'low'} replayKey={replay} />
+            <ScenePreview scene={scene} data={data} quality={scene.type === 'party' || scene.type === 'logo' || scene.type === 'raffle' ? 'balanced' : 'low'} replayKey={replay} step={scene.type === 'raffle' ? previewStep : null} />
             <div className="seditor__previewbar">
               <span className="muted">Vista previa 16:9 · igual que en la televisión</span>
               <button type="button" className="abtn abtn--text abtn--small" onClick={() => setReplay((r) => r + 1)}>

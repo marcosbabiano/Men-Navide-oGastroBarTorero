@@ -6,6 +6,8 @@
 import type { Menu } from './schema.ts';
 import type { ThemeColors } from './theme.ts';
 import type { OrnamentId } from './brand.ts';
+import { defaultRaffle } from './signage.ts';
+import { lotItems, raffleTexts, type RaffleData } from './raffle.ts';
 import { FORMATS, STORY_SAFE, bindingValue, type BindingField, type Design, type DesignElement, type FormatId, type TextElement } from './studio.ts';
 
 export interface TemplateContext {
@@ -15,6 +17,8 @@ export interface TemplateContext {
   businessName: string;
   heroAsset: string | null;
   photoAsset: string | null;
+  /** Sorteo (Baúl de Navidad) para sus plantillas; null = datos iniciales del sorteo. */
+  raffle?: RaffleData | null;
 }
 
 export interface TemplateDef {
@@ -165,6 +169,131 @@ function groupedCard(ctx: TemplateContext, W: number, H: number, menu: Menu | un
   if (drink) els.push(bound(menu, 'section', { x: m, y: H - 230, width: cw, font: 'sans', size: 26, weight: 600, letterSpacing: 4, uppercase: true, opacity: 0.85 }, '', drink.id));
   els.push(logo(W / 2 - 140, H - 175, 280, t.ivory, t.gold));
   return { background: { color: '#120b0e', gradient: { to: t.burgundy, angle: 200 }, image: null }, elements: compact(els) };
+}
+
+
+/* ---------------- Sorteo (Baúl de Navidad) ---------------- */
+const RAFFLE_BG = { color: '#0a0604', gradient: { to: '#2b190b', angle: 180 }, image: null };
+const raffleOf = (ctx: TemplateContext): RaffleData => ctx.raffle ?? defaultRaffle();
+function ellipse(x: number, y: number, w: number, h: number, fill: string, opacity: number): DesignElement {
+  return { ...common(), type: 'shape', shape: 'ellipse', x, y, width: w, height: h, fill, stroke: '', strokeWidth: 0, radius: 0, opacity };
+}
+/** Baúl dorado con su halo y rayos de luz (cw = ancho del baúl). Devuelve los elementos y su alto. */
+function chestBlock(cx: number, y: number, cw: number, gold: string, imageAsset: string | null): { els: DesignElement[]; h: number } {
+  if (imageAsset) {
+    const w = cw * 0.86;
+    const h = w * 1.1;
+    return {
+      els: [ellipse(cx - w * 0.9, y - h * 0.1, w * 1.8, h * 1.2, gold, 0.12), ...image(imageAsset, cx - w / 2, y, w, h, w / 2), rect(cx - w / 2, y, w, h, { stroke: gold, strokeWidth: 4, radius: w / 2 })],
+      h,
+    };
+  }
+  const h = (cw * 520) / 600;
+  const gap = y + h * (233 / 520);
+  const R = cw * 1.7;
+  return {
+    els: [
+      orn('rays', cx - R / 2, gap - R, R, R, gold, 1, 0, 0.1),
+      // Halo: elipses concéntricas muy suaves (degradado radial aproximado).
+      ...[1.9, 1.5, 1.15, 0.85].map((f) => ellipse(cx - (cw * f) / 2, gap - (cw * f * 0.42) / 2, cw * f, cw * f * 0.42, gold, 0.06)),
+      orn('chestFill', cx - cw / 2, y, cw, h, '#3a1519', 1),
+      ellipse(cx - cw * 0.36, gap - cw * 0.03, cw * 0.72, cw * 0.06, '#fff1c9', 0.85),
+      orn('chest', cx - cw / 2, y, cw, h, gold, 3),
+      orn('sparkle', cx - cw * 0.62, y - cw * 0.02, cw * 0.09, cw * 0.09, gold, 1, 0, 0.9),
+      orn('sparkle', cx + cw * 0.5, y + cw * 0.12, cw * 0.06, cw * 0.06, gold, 1, 0, 0.8),
+      orn('sparkle', cx + cw * 0.18, y - cw * 0.16, cw * 0.05, cw * 0.05, gold, 1, 0, 0.7),
+    ],
+    h,
+  };
+}
+function corners(W: number, H: number, inset: number, size: number, gold: string): DesignElement[] {
+  return [orn('corner', inset, inset, size, size, gold, 2), orn('corner', W - inset - size, inset, size, size, gold, 2, 0, 1), orn('corner', inset, H - inset - size, size, size, gold, 2), orn('corner', W - inset - size, H - inset - size, size, size, gold, 2)].map((e, i) => {
+    // Esquinas espejadas: se giran alrededor de su propia caja.
+    if (i === 1) return { ...e, x: W - inset, rotation: 90 };
+    if (i === 2) return { ...e, y: H - inset, rotation: -90 };
+    if (i === 3) return { ...e, x: W - inset, y: H - inset, rotation: 180 };
+    return e;
+  });
+}
+function cta(x: number, y: number, w: number, h: number, label: string, gold: string, ink: string): DesignElement[] {
+  if (!label) return [];
+  return [rect(x, y, w, h, { fill: gold, radius: h / 2 }), text({ text: label, x: x + 20, y: y + h / 2 - h * 0.17, width: w - 40, height: h * 0.4, font: 'sans', size: Math.round(h * 0.3), weight: 700, letterSpacing: 4, uppercase: true, color: ink })];
+}
+/** Composición vertical del sorteo (historia y publicación). */
+function raffleCard(ctx: TemplateContext, W: number, H: number, story: boolean): Pick<Design, 'background' | 'elements'> {
+  const t = ctx.theme;
+  const r = raffleOf(ctx);
+  const tx = raffleTexts(r);
+  const k = story ? 1 : 0.84;
+  const m = story ? STORY_SAFE.side + 36 : 90;
+  const cw = W - m * 2;
+  let y = story ? STORY_SAFE.top + 10 : 80;
+  const els: (DesignElement | null)[] = [...frame(W, H, story ? 34 : 30, t.gold), ...corners(W, H, story ? 50 : 44, story ? 120 : 100, t.gold)];
+  const chest = chestBlock(W / 2, y, story ? 500 : 390, t.gold, r.photo?.asset ?? null);
+  els.push(...chest.els);
+  y += chest.h + 26 * k;
+  if (r.eyebrow) els.push(eyebrow({ text: r.eyebrow, x: m, y, width: cw, color: t.gold, size: Math.round(27 * k) }));
+  y += 48 * k;
+  els.push(text({ text: r.title, x: m, y, width: cw, size: Math.round(116 * k), weight: 400, italic: true, color: '#f6dc9f', lineHeight: 1, height: 130 * k }));
+  y += 150 * k;
+  if (tx.prize) {
+    els.push(eyebrow({ text: 'Premio valorado en', x: m, y, width: cw, size: Math.round(25 * k), color: t.ivory, opacity: 0.8 }));
+    els.push(text({ text: tx.prize, x: m, y: y + 34 * k, width: cw, size: Math.round(150 * k), weight: 500, color: t.gold, lineHeight: 1, height: 160 * k }));
+    y += 210 * k;
+  }
+  els.push(orn('rule', W / 2 - 170 * k, y, 340 * k, 34 * k, t.gold, 1.5));
+  y += 56 * k;
+  const facts = [tx.price && `${tx.price} la participación`, `${tx.numbers} por persona`].filter(Boolean).join(' · ');
+  els.push(text({ text: facts, x: m, y, width: cw, font: 'sans', size: Math.round(40 * k), weight: 600, color: t.ivory, height: 56 * k }));
+  y += 64 * k;
+  els.push(text({ text: `${tx.rule}${tx.date ? ` · ${tx.date}` : ''}`, x: m + 20, y, width: cw - 40, size: Math.round(38 * k), italic: true, color: t.ivory, opacity: 0.88, lineHeight: 1.25, height: 100 * k }));
+  y += 125 * k;
+  els.push(...cta(m + cw * 0.1, y, cw * 0.8, 96 * k, r.cta, t.gold, '#1a0f06'));
+  y += 126 * k;
+  if (r.legal && !story) els.push(text({ text: r.legal, x: m, y: H - 92, width: cw, font: 'sans', size: 18, weight: 500, color: t.ivory, opacity: 0.6, height: 40 }));
+  els.push(logo(W / 2 - 135 * k, story ? Math.min(y, H - STORY_SAFE.bottom - 90) : Math.min(y, H - 150), 270 * k, t.ivory, t.gold));
+  return { background: RAFFLE_BG, elements: compact(els) };
+}
+/** Publicación con el contenido del lote (o «por desvelar» si aún no hay productos). */
+function raffleLot(ctx: TemplateContext, W: number, H: number): Pick<Design, 'background' | 'elements'> {
+  const t = ctx.theme;
+  const r = raffleOf(ctx);
+  const tx = raffleTexts(r);
+  const items = lotItems(r).slice(0, 12);
+  const m = 96;
+  const cw = W - m * 2;
+  const els: (DesignElement | null)[] = [...frame(W, H, 30, t.gold), ...corners(W, H, 44, 100, t.gold)];
+  const chest = chestBlock(W / 2, 96, items.length ? 250 : 400, t.gold, items.length ? null : (r.photo?.asset ?? null));
+  els.push(...chest.els);
+  let y = 96 + chest.h + 30;
+  els.push(eyebrow({ text: `${r.title}${tx.prize ? ` · ${tx.prize}` : ''}`, x: m, y, width: cw, color: t.gold, size: 24 }));
+  y += 50;
+  els.push(text({ text: items.length ? 'Contenido del lote' : 'Contenido por desvelar', x: m, y, width: cw, size: 92, italic: true, color: '#f6dc9f', lineHeight: 1, height: 100 }));
+  y += 130;
+  if (!items.length) {
+    if (r.lotIntro) els.push(text({ text: r.lotIntro, x: m, y, width: cw, size: 40, italic: true, color: t.ivory, opacity: 0.88, lineHeight: 1.3, height: 110 }));
+    y += 150;
+    els.push(...cta(m + cw * 0.15, y, cw * 0.7, 84, 'Muy pronto', t.gold, '#1a0f06'));
+  } else {
+    const two = items.length > 6;
+    const colW = two ? cw / 2 - 20 : cw;
+    const rows = two ? Math.ceil(items.length / 2) : items.length;
+    const rowH = Math.min(110, (H - 190 - y) / rows);
+    items.forEach((it, i) => {
+      const col = two && i >= rows ? 1 : 0;
+      const row = two ? i % rows : i;
+      const x = m + col * (colW + 40);
+      const yy = y + row * rowH;
+      els.push(orn('sparkle', x, yy + 10, 24, 24, t.gold, 1));
+      const size = two ? 30 : 40;
+      // Líneas que ocupará el nombre (≈0,5 em por carácter) para colocar el detalle debajo.
+      const lines = Math.max(1, Math.ceil((it.name.length * size * 0.46) / (colW - 40)));
+      els.push(text({ text: it.name, x: x + 40, y: yy, width: colW - 40, size, color: t.ivory, align: 'left', lineHeight: 1.15, height: lines * size * 1.15 }));
+      if (it.detail && lines * size * 1.15 + 26 < rowH) els.push(text({ text: it.detail, x: x + 40, y: yy + lines * size * 1.15 + 4, width: colW - 40, font: 'sans', size: 19, weight: 500, color: t.ivory, opacity: 0.65, align: 'left', height: 26 }));
+    });
+  }
+  els.push(logo(W / 2 - 120, H - 140, 240, t.ivory, t.gold));
+  return { background: RAFFLE_BG, elements: compact(els) };
 }
 
 export const TEMPLATES: TemplateDef[] = [
@@ -385,6 +514,27 @@ export const TEMPLATES: TemplateDef[] = [
       ];
       return { background: { color: t.ivory, gradient: null, image: null }, elements: compact(els) };
     },
+  },
+  {
+    id: 'sorteo-historia',
+    name: 'Sorteo: historia del Baúl de Navidad',
+    description: 'Historia 9:16 con el baúl dorado, el premio y cómo participar.',
+    format: 'story',
+    build: (ctx, W, H) => raffleCard(ctx, W, H, true),
+  },
+  {
+    id: 'sorteo-post',
+    name: 'Sorteo: publicación del Baúl de Navidad',
+    description: 'Publicación 4:5 con el baúl, el premio y la mecánica del sorteo.',
+    format: 'post',
+    build: (ctx, W, H) => raffleCard(ctx, W, H, false),
+  },
+  {
+    id: 'sorteo-lote',
+    name: 'Sorteo: contenido del lote',
+    description: 'Publicación 4:5 con los productos del baúl (o «por desvelar»).',
+    format: 'post',
+    build: (ctx, W, H) => raffleLot(ctx, W, H),
   },
 ];
 

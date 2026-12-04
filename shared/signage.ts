@@ -88,7 +88,7 @@ export const PARTY_PRESETS: Record<PartyPresetId, { label: string; description: 
 for (const p of Object.values(PARTY_PRESETS)) Object.freeze(Object.freeze(p.config).colors);
 
 /* ---------------- Escenas ---------------- */
-export const SCENE_TYPES = ['menus', 'event', 'events', 'photos', 'logo', 'party', 'message', 'booking'] as const;
+export const SCENE_TYPES = ['menus', 'event', 'events', 'photos', 'logo', 'party', 'message', 'booking', 'raffle'] as const;
 export type SceneType = (typeof SCENE_TYPES)[number];
 export const SCENE_TYPE_LABEL: Record<SceneType, string> = {
   menus: 'Menús de Navidad',
@@ -99,6 +99,52 @@ export const SCENE_TYPE_LABEL: Record<SceneType, string> = {
   party: 'Modo fiesta (luces)',
   message: 'Mensaje personalizado',
   booking: 'Reservas (con QR)',
+  raffle: 'Sorteo (Baúl de Navidad)',
+};
+
+/* ---------------- Sorteo ---------------- */
+/** Diapositivas posibles de un sorteo cuando se divide en varias. */
+export const RAFFLE_PARTS = ['hero', 'how', 'lot', 'cta'] as const;
+export type RafflePart = (typeof RAFFLE_PARTS)[number];
+export const RAFFLE_PART_LABEL: Record<RafflePart, string> = {
+  hero: 'Portada: el baúl y el premio',
+  how: 'Cómo participar',
+  lot: 'Contenido del lote',
+  cta: 'Cierre: pide tus números',
+};
+export const RAFFLE_MOODS = ['gold', 'ruby', 'emerald'] as const;
+export type RaffleMood = (typeof RAFFLE_MOODS)[number];
+export const RAFFLE_MOOD_LABEL: Record<RaffleMood, string> = { gold: 'Negro y oro', ruby: 'Rubí y oro', emerald: 'Esmeralda y oro' };
+
+export const raffleItemSchema = z.object({ id, name: safeText(100), detail: safeText(140) });
+export type RaffleItem = z.infer<typeof raffleItemSchema>;
+
+/** Datos del sorteo (se guardan en la propia escena y los usan también las plantillas de redes). */
+export const raffleFields = {
+  eyebrow: safeText(80),
+  title: safeText(80),
+  /** Valor del premio en euros (null = no se muestra). */
+  prizeValue: z.number().min(0).max(100000).nullable(),
+  /** Precio de cada participación en euros (null = no se muestra). */
+  price: z.number().min(0).max(1000).nullable(),
+  numbersPerEntry: z.number().int().min(1).max(20),
+  digits: z.number().int().min(1).max(5),
+  drawName: safeText(80),
+  drawDate: z.union([date, z.literal('')]),
+  lotIntro: safeText(240),
+  lotItems: z.array(raffleItemSchema).max(40),
+  photo: imageRefSchema.nullable(),
+  cta: safeText(160),
+  legal: safeText(300),
+  mood: z.enum(RAFFLE_MOODS),
+  /** «single» = todo en una diapositiva; «split» = una diapositiva por cada parte elegida. */
+  layout: z.enum(['single', 'split']),
+  parts: z.array(z.enum(RAFFLE_PARTS)).min(1).max(4),
+  /** Productos por diapositiva en «Contenido del lote» (si hay más, se reparte en varias). */
+  lotPerSlide: z.number().int().min(3).max(12),
+  showLogo: z.boolean(),
+  /** Deja de mostrarse en las pantallas al día siguiente del sorteo. */
+  autoHide: z.boolean(),
 };
 
 export const MESSAGE_STYLES = ['elegant', 'christmas', 'night', 'minimal'] as const;
@@ -145,6 +191,7 @@ export const sceneSchema = z.discriminatedUnion('type', [
     animation: z.enum(['reveal', 'letters', 'fade']),
   }),
   z.object({ ...sceneBase, type: z.literal('booking'), title: safeText(120), subtext: safeText(240), showQr: z.boolean() }),
+  z.object({ ...sceneBase, type: z.literal('raffle'), ...raffleFields }),
 ]);
 export type Scene = z.infer<typeof sceneSchema>;
 
@@ -424,7 +471,7 @@ export function publicSignage(cfg: SignageConfig): SignageConfig {
 }
 
 export function defaultTransition(type: SceneType): Exclude<Transition, 'auto'> {
-  return ({ menus: 'editorial', event: 'mask', events: 'wipe', photos: 'fade', logo: 'light', party: 'light', message: 'layers', booking: 'scale' } as const)[type];
+  return ({ menus: 'editorial', event: 'mask', events: 'wipe', photos: 'fade', logo: 'light', party: 'light', message: 'layers', booking: 'scale', raffle: 'light' } as const)[type];
 }
 
 /* ---------------- Contenido inicial ---------------- */
@@ -446,12 +493,13 @@ export function defaultSignage(): SignageConfig {
       ], effect: 'kenburns', caption: '' }),
       sc({ id: 'escena-eventos', type: 'events', name: 'Próximos eventos', duration: 14, max: 3 }),
       sc({ id: 'escena-fiesta', type: 'party', name: 'Fiesta · Gold Night', duration: 60, party: structuredClone(PARTY_PRESETS['gold-night'].config) }),
+      sc({ ...defaultRaffle(), id: 'escena-sorteo', name: 'Sorteo · Baúl de Navidad' }),
       sc({ id: 'escena-bienvenida', type: 'message', name: 'Bienvenida', duration: 12, text: 'Bienvenidos', subtext: 'GastroBar Torero', style: 'elegant', showLogo: false, background: null, accent: '#c9a96e', animation: 'reveal' }),
     ],
     events: [],
     playlists: [
-      { id: 'programa-navidad', name: 'Programa Navidad', loop: true, items: ['escena-navidad', 'escena-menus', 'escena-reservas', 'escena-logo-navidad'].map((s, i) => ({ id: `navidad-${i}`, sceneId: s, duration: null, transition: null, hidden: false })) },
-      { id: 'programa-habitual', name: 'Programa Habitual', loop: true, items: ['escena-logo', 'escena-fotos', 'escena-eventos', 'escena-bienvenida'].map((s, i) => ({ id: `habitual-${i}`, sceneId: s, duration: null, transition: null, hidden: false })) },
+      { id: 'programa-navidad', name: 'Programa Navidad', loop: true, items: ['escena-navidad', 'escena-menus', 'escena-sorteo', 'escena-reservas', 'escena-logo-navidad'].map((s, i) => ({ id: `navidad-${i}`, sceneId: s, duration: null, transition: null, hidden: false })) },
+      { id: 'programa-habitual', name: 'Programa Habitual', loop: true, items: ['escena-logo', 'escena-fotos', 'escena-sorteo', 'escena-eventos', 'escena-bienvenida'].map((s, i) => ({ id: `habitual-${i}`, sceneId: s, duration: null, transition: null, hidden: false })) },
       { id: 'programa-fiesta', name: 'Programa Fiesta', loop: true, items: ['escena-fiesta', 'escena-eventos'].map((s, i) => ({ id: `fiesta-${i}`, sceneId: s, duration: null, transition: null, hidden: false })) },
     ],
     schedules: [
@@ -460,5 +508,33 @@ export function defaultSignage(): SignageConfig {
       { id: 'horario-noche', name: 'Noche: ambiente', enabled: true, playlistId: 'programa-habitual', days: [], start: '21:00', end: '03:00', dateFrom: '', dateTo: '', priority: 10, screenIds: [] },
     ],
     settings: { defaultPlaylistId: 'programa-habitual', quality: 'auto', pollSeconds: 10, heartbeatSeconds: 60, reloadHours: 12, cursorHideSeconds: 3 },
+  };
+}
+
+/** Sorteo del Baúl de Navidad con los datos acordados (sin contenido del lote todavía). */
+export function defaultRaffle(): Omit<Extract<Scene, { type: 'raffle' }>, 'id' | 'name' | 'status' | 'updatedAt'> {
+  return {
+    type: 'raffle',
+    duration: 12,
+    transition: 'auto',
+    eyebrow: 'Gran sorteo de Navidad',
+    title: 'El Baúl de Navidad',
+    prizeValue: 400,
+    price: 2,
+    numbersPerEntry: 5,
+    digits: 3,
+    drawName: 'Sorteo del Niño',
+    drawDate: '2027-01-06',
+    lotIntro: 'Un baúl repleto de productos gourmet seleccionados.',
+    lotItems: [],
+    photo: null,
+    cta: 'Pide tus números en barra',
+    legal: '',
+    mood: 'gold',
+    layout: 'split',
+    parts: ['hero', 'how', 'lot', 'cta'],
+    lotPerSlide: 8,
+    showLogo: true,
+    autoHide: true,
   };
 }

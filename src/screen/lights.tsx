@@ -20,6 +20,26 @@ function Fallback({ colors, bg }: { colors: readonly string[]; bg: string }) {
   );
 }
 
+/** Luz ambiental (bokeh y nieve) con colores libres: la usa el sorteo. */
+export function AmbientLight({ colors, bg, snow, running, quality }: { colors: readonly [string, string, string]; bg: string; snow: number; running: boolean; quality: RenderQuality }) {
+  const [failed, setFailed] = useState(false);
+  const uniforms = useCallback(
+    () => ({
+      uC0: hexToRgb(colors[0]),
+      uC1: hexToRgb(colors[1]),
+      uC2: hexToRgb(colors[2]),
+      uBg: hexToRgb(bg),
+      uParticles: quality === 'low' ? 0.6 : 1,
+      uQuality: quality === 'low' ? 0 : 1,
+      uSnow: snow,
+    }),
+    [colors, bg, snow, quality],
+  );
+  const ref = useShaderCanvas({ frag: AMBIENT_FRAG, uniforms, running, profile: { ...PROFILES[quality], fps: Math.min(PROFILES[quality].fps, 40) }, onError: () => setFailed(true) });
+  if (failed) return <Fallback colors={colors} bg={bg} />;
+  return <canvas ref={ref} className="sc-gl" aria-hidden="true" />;
+}
+
 export function LogoLight({ mood, particles, running, quality }: { mood: keyof typeof MOODS; particles: boolean; running: boolean; quality: RenderQuality }) {
   const m = MOODS[mood];
   const [failed, setFailed] = useState(false);

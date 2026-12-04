@@ -57,6 +57,7 @@ En **Panel de control**:
 | **Modo fiesta** | Focos y haces volumétricos en tiempo real (WebGL), niebla, partículas y resplandor tras el logotipo. |
 | **Mensaje personalizado** | Texto con animación (revelado, letra a letra o fundido), estilos elegante, navideño, nocturno o claro, logotipo y fondo opcionales. |
 | **Reservas** | Titular y **código QR** generado localmente con el enlace de reservas configurado en Local. |
+| **Sorteo (Baúl de Navidad)** | Escena de lujo para el sorteo: baúl dorado que se abre y desprende luz, haces giratorios, polvo de oro, marco de joyería, títulos con brillo y boletos cuyos números giran como un bombo. Ver «Sorteo» más abajo. |
 
 Cada escena tiene nombre, estado (**borrador / publicada**: las de borrador nunca llegan a las TV), duración (en menús y fotos, por paso), transición, y se puede **duplicar** y **eliminar** (si está en programaciones, se quita de ellas). El editor muestra una **vista previa 16:9 animada** con el mismo código que la TV.
 
@@ -64,6 +65,18 @@ Cada escena tiene nombre, estado (**borrador / publicada**: las de borrador nunc
 Estilos predefinidos: **Gold Night**, **Red Velvet**, **Club Night**, **Midnight**, **Torero Classic**. Personalizable: colores (1–4) y fondo, velocidad, intensidad, número de focos (2–12), movimiento de los haces, partículas, niebla, tamaño y posición vertical del logotipo y texto opcional. La calidad gráfica se elige por televisión.
 
 Seguridad visual: los cambios de color y brillo son lentos (menos de 0,5 Hz) y suaves; **no hay estroboscopios ni destellos** (pautas de fotosensibilidad WCAG 2.3.1). **No reproduce sonido.**
+
+### Sorteo (Baúl de Navidad)
+**Escenas → Sorteo · Baúl de Navidad** (si no existe, el listado ofrece «Crear la escena del sorteo»). En una instalación nueva ya viene publicada y dentro de «Programa Navidad» y «Programa Habitual»; si se crea desde el listado, hay que **publicarla** y **añadirla a una programación** para que salga en las televisiones. Datos iniciales: premio valorado en **400 €**, participación a **2 €**, **5 números** por persona, juegan las **3 últimas cifras** del **Sorteo del Niño** (6 de enero). Todo es editable:
+
+- **Datos**: antetítulo, título, premio, precio (con decimales; vacío = no se muestra), números por participación, cifras que juegan, sorteo de referencia y fecha, llamada a la acción y letra pequeña opcional.
+- **Diapositivas**: «Una sola diapositiva» (todo junto) o «Varias diapositivas», eligiendo cuáles y en qué orden: *Portada (el baúl y el premio)*, *Cómo participar*, *Contenido del lote* y *Cierre (pide tus números)*. La duración es por diapositiva; el editor indica cuántas hay y el tiempo total, y la vista previa permite ver cada una.
+- **Contenido del lote**: presentación y lista de productos (nombre y detalle opcional, se pueden ordenar). Mientras no haya productos, la diapositiva muestra «Contenido por desvelar · Muy pronto». Si hay más productos de los que caben («Productos por diapositiva»), se reparten en varias. **Foto del baúl** opcional: sin foto se dibuja el baúl ilustrado; con foto aparece en un arco dorado.
+- **Estilo**: negro y oro, rubí y oro o esmeralda y oro; logotipo opcional.
+- **Después del sorteo**: con «Dejar de mostrarlo…» activado, desde el día siguiente a la fecha del sorteo las pantallas lo saltan solas.
+- **Redes sociales**: «Crear historia 9:16», «Crear publicación 4:5» y «Publicación 4:5 del lote» abren el Estudio Creativo con una plantilla rellena con estos datos (se guardan antes los cambios pendientes). Allí se retoca y se descarga en PNG/JPG/PDF. Las plantillas también están en el Estudio («Sorteo: …»).
+
+Los números de los boletos de la diapositiva «Cómo participar» son **decorativos** (ilustran que se reciben 5 números); no representan números asignados.
 
 ### Transiciones
 Fundido cinematográfico, revelado con máscara, barrido, aparición por capas, profundidad/parallax, escala suave, desplazamiento editorial y transición de luz. «Automática» elige según el tipo de escena. La siguiente escena se monta oculta y sus imágenes se decodifican **antes** de mostrarse: no hay pantallazos en blanco.

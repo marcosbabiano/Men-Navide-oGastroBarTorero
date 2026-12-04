@@ -2417,3 +2417,11 @@ code {
 .rday__date { font: 600 1.3rem/1.2 var(--font-serif); margin-top: 0.4rem; }
 .rday__date::first-letter { text-transform: uppercase; }
 @media (max-width: 640px) { .rcal__info { display: none; } .rcal__day { min-height: 46px; } .rcal__day.has-res::after { content: ''; position: absolute; bottom: 6px; left: 50%; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--a-accent); } .rcal__day.is-selected.has-res::after { background: #fff; } }
+
+/* Sorteo: orden de diapositivas y productos del lote */
+.rparts { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 6px; }
+.rparts li { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--a-line, #e5ded3); border-radius: 10px; }
+.rparts__n { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #c9a96e; color: #1a0f06; font-weight: 700; font-size: 13px; }
+.rparts__name { flex: 1; font-weight: 600; }
+.rlotedit { margin: 0 0 12px; padding-left: 0; list-style: none; display: grid; gap: 10px; }
+.rlotedit li { padding: 10px 12px; border: 1px solid var(--a-line, #e5ded3); border-radius: 10px; }

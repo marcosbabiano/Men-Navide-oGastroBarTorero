@@ -108,7 +108,7 @@ En **Campaña → Ornamentos de marca** asigna ilustraciones con fondo transpare
 
 ## Estudio Creativo — Redes Sociales
 
-1. **Estudio** → elige una plantilla (anuncio, Menú I, Menú II, comparación, historias, carrusel, felicitación o promoción) o empieza en blanco, y el formato: publicación 4:5 (1080×1350), cuadrada (1080×1080), historia (1080×1920, con zonas seguras marcadas), carrusel o personalizado.
+1. **Estudio** → elige una plantilla (anuncio, Menú I, Menú II, comparación, historias, carrusel, felicitación, promoción o las del **sorteo del Baúl de Navidad**: historia, publicación y contenido del lote, que toman los datos de la escena del sorteo en Pantallas) o empieza en blanco, y el formato: publicación 4:5 (1080×1350), cuadrada (1080×1080), historia (1080×1920, con zonas seguras marcadas), carrusel o personalizado.
 2. En el editor:
    - **Añadir**: titulares, párrafos, fotografías o ilustraciones de la biblioteca, ornamentos de marca, formas y logotipo.
    - **Menús**: inserta datos de un menú publicado (nombre, precio, entrantes, principales…). Solo se ofrecen datos publicados y confirmados.
