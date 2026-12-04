@@ -43,7 +43,8 @@ describe('sorteo del Baúl de Navidad', () => {
     const t = raffleTexts(raffle());
     expect(t.prize).toBe('400 €');
     expect(t.price).toBe('2 €');
-    expect(t.numbers).toBe('5 números');
+    expect(t.numbers).toBe('5 números correlativos');
+    expect(t.sample.map(Number).every((n, i, a) => i === 0 || n === a[i - 1] + 1)).toBe(true);
     expect(t.rule).toBe('Juegas con las 3 últimas cifras del Sorteo del Niño');
     expect(t.date).toBe('6 de enero');
     expect(t.sample).toHaveLength(5);

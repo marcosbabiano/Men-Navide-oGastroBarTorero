@@ -245,7 +245,7 @@ function SinglePage({ scene, data }: { scene: RaffleScene; data: SceneProps['dat
           )}
           <div className="rfact anim-up" style={{ animationDelay: '1.15s' }}>
             <strong className="rshine-text">{scene.numbersPerEntry}</strong>
-            <span>{scene.numbersPerEntry === 1 ? 'número' : 'números'} por persona</span>
+            <span>{scene.numbersPerEntry === 1 ? 'número' : 'números correlativos'} por persona</span>
           </div>
           <div className="rfact anim-up" style={{ animationDelay: '1.3s' }}>
             <strong className="rshine-text">{scene.digits}</strong>
@@ -306,7 +306,7 @@ function HowPage({ scene }: { scene: RaffleScene }) {
         <section className="rstep rstep--wide anim-up" style={{ animationDelay: '.75s' }}>
           <span className="rstep__num">II</span>
           <Tickets sample={t.sample} delay={1} />
-          <p>Recibes <b>{t.numbers}</b> de {scene.digits} {scene.digits === 1 ? 'cifra' : 'cifras'}</p>
+          <p>Recibes <b>{t.numbers}</b><br />{t.sample.length > 1 ? `por ejemplo, del ${t.sample[0]} al ${t.sample[t.sample.length - 1]}` : ''}</p>
         </section>
         <section className="rstep anim-up" style={{ animationDelay: '1s' }}>
           <span className="rstep__num">III</span>
@@ -357,7 +357,7 @@ function LotPage({ scene, data, page }: { scene: RaffleScene; data: SceneProps['
 
 function CtaPage({ scene, data }: { scene: RaffleScene; data: SceneProps['data'] }) {
   const t = raffleTexts(scene);
-  const ring = [t.numbers.toUpperCase(), t.draw.toUpperCase()].filter(Boolean).join(' · ');
+  const ring = [`${scene.numbersPerEntry} NÚMEROS`, t.draw.toUpperCase()].filter(Boolean).join(' · ');
   return (
     <div className="rpage rpage--cta">
       <div className="rhero__rays rhero__rays--full" aria-hidden="true" />

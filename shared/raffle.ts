@@ -56,7 +56,7 @@ export interface RaffleTexts {
   date: string;
   /** «Juegas con las 3 últimas cifras del Sorteo del Niño». */
   rule: string;
-  /** Números de ejemplo (decorativos) para los boletos. */
+  /** Bloque de números correlativos de ejemplo (decorativo) para los boletos. */
   sample: string[];
 }
 
@@ -65,15 +65,15 @@ export function raffleTexts(r: RaffleData): RaffleTexts {
   const digits = r.digits === 1 ? 'la última cifra' : `las ${r.digits} últimas cifras`;
   const draw = r.drawName.trim();
   const rule = `Juegas con ${digits}${draw ? ` del ${draw.replace(/^(el|del)\s+/i, '')}` : ''}`;
-  let s = 7919;
-  const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280;
-  const sample = Array.from({ length: Math.min(r.numbersPerEntry, 20) }, () =>
-    String(Math.floor(rnd() * 10 ** r.digits)).padStart(r.digits, '0'),
-  );
+  // Los números son correlativos (p. ej. 120, 121, 122, 123, 124): ejemplo decorativo de un bloque.
+  const max = 10 ** r.digits;
+  const count = Math.min(r.numbersPerEntry, 20, max);
+  const start = Math.min(Math.floor(max * 0.12), max - count);
+  const sample = Array.from({ length: count }, (_, i) => String(start + i).padStart(r.digits, '0'));
   return {
     prize: r.prizeValue === null ? null : formatPrice(r.prizeValue),
     price: r.price === null ? null : formatPrice(r.price),
-    numbers: r.numbersPerEntry === 1 ? '1 número' : `${r.numbersPerEntry} números`,
+    numbers: r.numbersPerEntry === 1 ? '1 número' : `${r.numbersPerEntry} números correlativos`,
     digits,
     draw,
     date,

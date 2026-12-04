@@ -76,7 +76,7 @@ Seguridad visual: los cambios de color y brillo son lentos (menos de 0,5 Hz) y s
 - **Después del sorteo**: con «Dejar de mostrarlo…» activado, desde el día siguiente a la fecha del sorteo las pantallas lo saltan solas.
 - **Redes sociales**: «Crear historia 9:16», «Crear publicación 4:5» y «Publicación 4:5 del lote» abren el Estudio Creativo con una plantilla rellena con estos datos (se guardan antes los cambios pendientes). Allí se retoca y se descarga en PNG/JPG/PDF. Las plantillas también están en el Estudio («Sorteo: …»).
 
-Los números de los boletos de la diapositiva «Cómo participar» son **decorativos** (ilustran que se reciben 5 números); no representan números asignados.
+Los números de cada participación son **correlativos** (000, 001, 002…). Los boletos de «Cómo participar» muestran un bloque de ejemplo (del 120 al 124) indicado como «por ejemplo»; no son números asignados.
 
 ### Transiciones
 Fundido cinematográfico, revelado con máscara, barrido, aparición por capas, profundidad/parallax, escala suave, desplazamiento editorial y transición de luz. «Automática» elige según el tipo de escena. La siguiente escena se monta oculta y sus imágenes se decodifican **antes** de mostrarse: no hay pantallazos en blanco.
