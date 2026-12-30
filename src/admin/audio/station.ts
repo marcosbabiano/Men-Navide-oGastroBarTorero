@@ -442,7 +442,7 @@ class AudioStation {
     const get = async (url: string) => {
       for (let attempt = 0; ; attempt++) {
         try {
-          const res = await fetch(url, { cache: 'force-cache' });
+          const res = await fetch(url, { cache: url === BUILTIN_AUDIO.mascot.src ? 'no-cache' : 'force-cache' });
           if (!res.ok) throw new Error(String(res.status));
           return await res.arrayBuffer();
         } catch (e) {

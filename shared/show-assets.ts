@@ -25,9 +25,9 @@ export const BUILTIN_AUDIO: Record<AudioCue, BuiltinAudio> = {
   },
   mascot: {
     src: '/nochevieja/audio/mascota.mp3',
-    durationMs: 17904,
+    durationMs: 82080,
     label: 'Presentación de la mascota',
-    text: '¡Muy buenas noches a todos! ¡En GastroBar Torero ya lo tenemos todo preparado! Preparad vuestras uvas, porque estamos a punto de vivir unas precampanadas inolvidables. ¡Que comience la fiesta!',
+    text: 'Muy buenas noches a todos. Nos encontramos a escasas horas de dar la bienvenida a un nuevo año. Una noche especial, llena de ilusión, buenos deseos y, sobre todo, de momentos que merecen ser celebrados. Desde GastroBar Torero queremos invitarles a disfrutar de esta velada tan especial y a prepararse para uno de los momentos más esperados de la noche. Les recomendamos tener a punto sus doce uvas, brindar con quienes tienen a su lado y dejarse llevar por la magia de esta celebración. Porque esta noche no solo despedimos un año… damos la bienvenida a todo lo bueno que está por venir. En GastroBar Torero ya está todo preparado. Disfruten, celebren y, sobre todo, vivan este momento con nosotros. Y ahora… ha llegado el momento. ¡Señoras y señores, bienvenidos a las precampanadas de GastroBar Torero! ¡Que comiencen las campanadas!',
   },
   grapes: {
     src: '/nochevieja/audio/uvas.mp3',
@@ -53,9 +53,9 @@ export const BUILTIN_AUDIO: Record<AudioCue, BuiltinAudio> = {
 export const CHIMES_TIMING = { firstChimeMs: 12000, intervalMs: 3000, count: 12 };
 
 export const MASCOT_VIDEO = {
-  src: '/nochevieja/mascota-precampanadas.mp4',
+  src: '/nochevieja/mascota-gala.mp4',
   poster: '/nochevieja/mascota-poster.jpg',
-  durationMs: 17865,
+  durationMs: 82055,
   width: 1920,
   height: 1080,
 };
