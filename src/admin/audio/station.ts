@@ -776,16 +776,16 @@ class AudioStation {
     this.trackTest(osc, kind);
   }
 
-  /** «Probar con voz»: la locución de bienvenida solo en este ordenador (no se envía a las teles ni al panel). */
+  /** «Probar con voz»: la locución de la mascota solo en este ordenador (no se envía a las teles ni al panel). */
   playVoiceTest() {
     const ctx = this.ctx;
-    const loaded = this.buffers.get('welcome');
+    const loaded = this.buffers.get('mascot');
     if (!ctx || !this.master || !loaded) return;
     this.stopTest();
     const src = ctx.createBufferSource();
     src.buffer = loaded.buffer;
     const g = ctx.createGain();
-    g.gain.value = dbToGain(this.payload?.config.audio.cues.welcome.gainDb ?? 0);
+    g.gain.value = dbToGain(this.payload?.config.audio.cues.mascot.gainDb ?? 0);
     src.connect(g);
     g.connect(this.master);
     src.start(ctx.currentTime + 0.05);

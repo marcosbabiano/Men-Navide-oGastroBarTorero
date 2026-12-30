@@ -71,7 +71,7 @@ Evitar siempre:
 1. Con el canal de la mesa a cero (fader abajo), pulsa **Tono de prueba → Ambos** (1 kHz a **−18 dBFS**, 1,5 s).
    Comprueba también **Izquierda** y **Derecha** (que no estén cruzados).
 2. El DJ ajusta la **ganancia (gain/trim) del canal** hasta que su medidor marque su **referencia (0 / marca de nivel nominal)** con el tono.
-3. Pulsa **«Probar con voz (solo en este ordenador)»**: suena la locución de bienvenida solo aquí (no cambia
+3. Pulsa **«Probar con voz de la mascota (solo en este ordenador)»**: suena la locución de la mascota solo aquí (no cambia
    las teles). El DJ sube el fader hasta el volumen que quiera en la sala.
 4. Todas las pistas están **normalizadas a −16 LUFS** (pico real ≤ −1 dBTP), así que suenan parecidas de volumen y
    no hace falta retocar entre pistas. El panel tiene además un limitador de seguridad a −1 dBFS.

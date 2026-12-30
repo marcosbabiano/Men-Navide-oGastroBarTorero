@@ -332,7 +332,7 @@ function StationCard({ snap, channel }: { snap: StationSnapshot; channel: ShowCh
             </button>
           ))}
           <button type="button" className={`abtn abtn--ghost abtn--small ${snap.test === 'voice' ? 'is-on' : ''}`} disabled={!snap.active || !snap.ready} onClick={() => (snap.test === 'voice' ? audioStation.stopTest() : audioStation.playVoiceTest())}>
-            {snap.test === 'voice' ? '■ Parar la voz' : 'Probar con voz (solo en este ordenador)'}
+            {snap.test === 'voice' ? '■ Parar la voz' : 'Probar con voz de la mascota (solo en este ordenador)'}
           </button>
         </div>
         <p className="field__hint">Las pruebas solo suenan en este ordenador: no cambian las teles ni se envían a nadie.</p>
