@@ -698,7 +698,7 @@ class Captions:
             fade_out = 1 - ease((ms - (nxt - 380)) / 300)
             if lay['last']:
                 fade_out = 1 - ease((ms - (hit * 1000 + 250)) / 500)
-            top = 540 - lay['height'] / 2 + 10
+            top = max(316, 550 - lay['height'] / 2) if lay['height'] > 525 else 550 - lay['height'] / 2
             for it in lay['items']:
                 appear = s0 - 60 + it['frac'] * (s1 - s0)
                 u = ease((ms - appear) / 260)

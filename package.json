@@ -8,6 +8,9 @@
     "node": ">=20.12"
   },
   "scripts": {
+    "prebuild": "node scripts/mascota/gala.mjs",
+    "predev": "node scripts/mascota/gala.mjs",
+    "prelocal": "node scripts/mascota/gala.mjs",
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",

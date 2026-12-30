@@ -15,3 +15,5 @@ playwright-report
 scripts/mascota/build/
 __pycache__/
 .cache/
+
+/public/nochevieja/mascota-gala.mp4
