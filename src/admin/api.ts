@@ -3,7 +3,7 @@ import type { MediaAsset, SiteContent } from '../../shared/schema.ts';
 import type { ContentIssue } from '../../shared/completeness.ts';
 import type { Design, DesignSummary } from '../../shared/studio.ts';
 import type { PartyConfig, ScreenRecord, ScreenStatus, SignageConfig } from '../../shared/signage.ts';
-import type { ShowChannel, ShowCommand, ShowConfig, ShowLive, ShowVideo } from '../../shared/show.ts';
+import type { AudioStation, AudioStationReport, MediaKind, ShowChannel, ShowCommand, ShowConfig, ShowLive, ShowVideo } from '../../shared/show.ts';
 
 export { HttpError };
 
@@ -52,6 +52,8 @@ export interface ShowState {
   live: ShowLive;
   test: ShowLive;
   videos: ShowVideo[];
+  /** Ordenadores activados como salida de sonido del DJ (latido en los últimos 45 s). */
+  audioStations: Record<ShowChannel, AudioStation[]>;
   serverTime: number;
 }
 
@@ -112,7 +114,10 @@ export const adminApi = {
     call<{ revision: number; updatedAt: string; updatedBy: string; cachePurged: boolean }>('/signage/show/config', { method: 'PUT', body: JSON.stringify({ config, baseRevision }) }),
   showCommand: (channel: ShowChannel, cmd: ShowCommand) =>
     call<{ live: ShowLive; cachePurged: boolean; serverTime: number }>('/signage/show/command', { method: 'POST', body: JSON.stringify({ channel, ...cmd }) }),
-  createVideo: (name: string, bytes: number) => call<{ video: ShowVideo; chunkBytes: number }>('/signage/videos', { method: 'POST', body: JSON.stringify({ name, bytes }) }),
+  createVideo: (name: string, bytes: number, kind: MediaKind = 'video') =>
+    call<{ video: ShowVideo; chunkBytes: number }>('/signage/videos', { method: 'POST', body: JSON.stringify({ name, bytes, kind }) }),
+  audioStation: (report: AudioStationReport) =>
+    call<{ ok: true; station: AudioStation; serverTime: number }>('/signage/show/audio-station', { method: 'POST', body: JSON.stringify(report) }),
   putVideoChunk: (id: string, n: number, data: Blob) =>
     call<{ ok: true }>(`/signage/videos/${encodeURIComponent(id)}/${n}`, { method: 'PUT', body: data, headers: { 'Content-Type': 'application/octet-stream' } }),
   completeVideo: (id: string) => call<{ video: ShowVideo }>(`/signage/videos/${encodeURIComponent(id)}/complete`, { method: 'POST' }),

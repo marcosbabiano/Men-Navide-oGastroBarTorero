@@ -1,4 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { AUDIO_CUES, BUILTIN_AUDIO } from '../../shared/show-assets.ts';
 
 async function login(page: Page) {
   await page.goto('/admin');
@@ -68,4 +71,66 @@ test('la configuración del espectáculo se guarda y llega a la tele', async ({ 
   await page.getByRole('button', { name: /DETENER TODO/ }).click();
   await page.getByRole('button', { name: 'Detener todo', exact: true }).click();
   await expect(tv.getByTestId('show-stage')).toHaveCount(0, { timeout: 15_000 });
+});
+
+/** Las pistas del DJ las genera otro proceso: se espera a que existan (sin crearlas nunca aquí). */
+async function waitForAudioFiles() {
+  const files = AUDIO_CUES.map((c) => BUILTIN_AUDIO[c].src);
+  const deadline = Date.now() + 25 * 60_000;
+  while (!files.every((f) => existsSync(path.join('public', f)))) {
+    if (Date.now() > deadline) throw new Error(`Faltan las pistas de audio: ${files.filter((f) => !existsSync(path.join('public', f))).join(', ')}`);
+    await new Promise((r) => setTimeout(r, 60_000));
+  }
+  const missing = files.filter((f) => !existsSync(path.join('dist', f)));
+  if (missing.length) throw new Error(`Las pistas existen pero no están en dist/: ejecuta «npm run build» antes de las pruebas (${missing.join(', ')}).`);
+}
+
+test('mascota en las teles (en silencio) y CONTROL DE AUDIO por el ordenador del DJ', async ({ browser }) => {
+  test.setTimeout(30 * 60_000);
+  await waitForAudioFiles();
+  const admin = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  const errors: string[] = [];
+  admin.on('pageerror', (e) => errors.push(`panel: ${e.message}`));
+  await login(admin);
+  await admin.goto('/admin#/nochevieja');
+  await admin.getByRole('radio', { name: /MODO PRUEBA/ }).click();
+  await expect(admin.getByRole('heading', { name: 'CONTROL DE AUDIO' })).toBeVisible();
+
+  const tv = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  tv.on('pageerror', (e) => errors.push(`tele: ${e.message}`));
+  await tv.goto('/pantalla?kiosk=1&canal=prueba');
+  await expect(tv.locator('.slayer.is-live')).toBeVisible();
+
+  // PRESENTAR MASCOTA: la tele muestra el vídeo original, en silencio (el sonido va por el DJ), y arranca solo.
+  await admin.getByRole('button', { name: /PRESENTAR MASCOTA/ }).click();
+  const stage = tv.getByTestId('show-stage');
+  await expect(stage).toHaveAttribute('data-scene', 'mascot', { timeout: 15_000 });
+  const video = tv.locator('.show__layer.is-live video[data-testid="mascot-video"]');
+  await expect(video).toHaveAttribute('data-muted', 'true');
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => (v.muted ? v.currentTime : -1)), { timeout: 15_000 }).toBeGreaterThan(0);
+  await expect(video).toHaveAttribute('data-video-state', 'playing');
+  expect(await video.evaluate((v: HTMLVideoElement) => v.controls)).toBe(false);
+
+  // Este ordenador como salida de sonido del DJ: descarga las pistas y queda listo.
+  const station = admin.getByTestId('audio-station');
+  await expect(station).toHaveAttribute('data-active', 'false');
+  await admin.getByRole('button', { name: /Activar este ordenador como salida de sonido del DJ/ }).click();
+  await expect(station).toHaveAttribute('data-active', 'true');
+  await expect(station).toHaveAttribute('data-ready', 'true', { timeout: 60_000 });
+
+  // Reproducir locución de bienvenida → suena en este ordenador; Detener reproducción → silencio.
+  await admin.getByRole('button', { name: 'Reproducir locución de bienvenida' }).click();
+  await expect(station).toHaveAttribute('data-playing', 'welcome', { timeout: 15_000 });
+  await expect(admin.getByText(/Sonando ahora/)).toBeVisible();
+  await admin.getByRole('button', { name: 'Detener reproducción' }).click();
+  await expect(station).toHaveAttribute('data-playing', '', { timeout: 10_000 });
+
+  // Prueba local de tono (no cambia nada en las teles).
+  await admin.getByRole('button', { name: 'Tono de prueba: ambos' }).click();
+  await expect(stage).toHaveAttribute('data-scene', /mascot|countdown/);
+
+  await admin.getByRole('button', { name: /DETENER TODO/ }).click();
+  await admin.getByRole('button', { name: 'Detener todo', exact: true }).click();
+  await expect(tv.getByTestId('show-stage')).toHaveCount(0, { timeout: 15_000 });
+  expect(errors).toEqual([]);
 });

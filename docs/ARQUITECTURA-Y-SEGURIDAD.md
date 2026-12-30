@@ -82,7 +82,7 @@ Reservas de Navidad (store `torero-reservas`, separado por contener datos person
 - **XSS**: React escapa todo el contenido; no se usa `dangerouslySetInnerHTML`. El HTML inyectado por la Edge Function escapa atributos y serializa JSON neutralizando `<`, `>`, `&` y separadores de línea. Content-Security-Policy estricta (`script-src 'self'`, `frame-ancestors 'none'`, `object-src 'none'`…).
 - **Subida de imágenes**: firma binaria comprobada (JPEG, PNG, WebP, AVIF), dimensiones reales leídas en el servidor, tamaño máximo 4 MB, SVG/HTML rechazados, se sirven con `nosniff`, CSP `sandbox` y tipo detectado (no el declarado). Las imágenes en uso no se pueden borrar.
 - **Abuso**: límites de peticiones por IP en las funciones (`rateLimit`: 120/min en administración, 400/min en lectura). Las respuestas públicas se sirven desde la CDN.
-- **Cabeceras**: `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, HSTS, `COOP`; `/admin` y `/preview` con `noindex` y `no-store`.
+- **Cabeceras**: `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, HSTS, `COOP`; `/admin` y `/preview` con `noindex` y `no-store`. En `/admin` el micrófono se permite solo al propio sitio (`microphone=(self)`): el CONTROL DE AUDIO lo pide un instante para mostrar los nombres de las salidas de audio, sin grabar nada (ver `docs/AUDIO-DJ.md`).
 - **Enlaces externos**: `target="_blank"` con `rel="noopener noreferrer"`.
 - **Sin secretos en el repositorio**: Blobs e Identity usan las credenciales que Netlify inyecta en tiempo de ejecución.
 - **Privacidad**: sin analítica ni cookies de seguimiento; fuentes autoalojadas; Google Maps solo como enlace.

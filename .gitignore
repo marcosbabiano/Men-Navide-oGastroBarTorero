@@ -10,3 +10,8 @@ playwright-report
 .env.*
 !.env.example
 .DS_Store
+
+# Producción de audio/vídeo de la mascota (intermedios y modelos locales, no se versionan)
+scripts/mascota/build/
+__pycache__/
+.cache/

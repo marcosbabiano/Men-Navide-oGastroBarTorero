@@ -1,12 +1,15 @@
 /**
  * Escenas del espectáculo de Nochevieja (lienzo lógico 1920×1080, sin botones ni menús):
  *   A · Presentación de la vaca (foto original subida desde el panel, revelado cinematográfico).
+ *   · Presentación de la mascota: vídeo original de la mascota, sincronizado con la hora del servidor
+ *     (en modo DJ, en silencio: la voz suena a la vez por el equipo del DJ).
  *   B · Cuenta atrás de lujo sincronizada con el servidor (y las 12 uvas durante las campanadas).
  *   C · Puerta del Sol: emisión de YouTube, enlace de vídeo o vídeo subido, con escena propia de respaldo.
  *   D · ¡Feliz Año Nuevo!: fuegos, confeti y luces doradas; después vuelve solo al modo fiesta.
  *   · Modo fiesta premium (láseres, haces, ecualizador, confeti).
  */
 import { Fragment, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { MASCOT_VIDEO } from '../../../shared/show-assets.ts';
 import { madridOffsetMs, type ResolvedShow, type ShowConfig, type ShowScene, splitCountdown, youTubeEmbedUrl, directVideoUrl } from '../../../shared/show.ts';
 import { Logo, Photo, type RenderQuality } from '../common.tsx';
 import type { SceneData } from '../engine.ts';
@@ -23,9 +26,11 @@ export interface ShowStageProps {
   data: SceneData;
   /** Vídeo subido ya descargado (URL local) para la Puerta del Sol. */
   videoUrl: string | null;
+  /** Vídeo de la mascota precargado (URL local); sin él se usa la URL pública. */
+  mascotUrl?: string | null;
   solFallback: boolean;
   quality: RenderQuality;
-  /** El navegador permite sonido. */
+  /** Las teles pueden sonar: el navegador lo permite y el sonido NO sale por el equipo del DJ. */
   audio: boolean;
   /** Vista previa del panel: muestra huecos pendientes y nunca suena. */
   preview?: boolean;
@@ -91,6 +96,8 @@ function SceneSwitch(p: SceneArgs) {
   switch (p.scene) {
     case 'cow':
       return <CowScene {...p} />;
+    case 'mascot':
+      return <MascotScene {...p} />;
     case 'countdown':
       return <CountdownScene {...p} />;
     case 'sol':
@@ -197,6 +204,117 @@ function CowScene({ config, data, quality, active, preview }: SceneArgs) {
         <Logo content={data.content} data={data} scale={0.32} />
       </div>
       <Embers count={quality === 'low' ? 18 : 40} />
+    </div>
+  );
+}
+
+/* ======================= Presentación de la mascota (vídeo) ======================= */
+type VideoState = 'waiting' | 'playing' | 'ended';
+
+/**
+ * Vídeo original de la mascota a pantalla completa. Antes de la hora de inicio se ve su primer fotograma;
+ * a la hora exacta (reloj del servidor) arranca y cada segundo se corrige la deriva: más de 0,25 s → salto;
+ * si no, se ajusta la velocidad entre 0,97 y 1,03 para alcanzar al sonido sin que se note. Al terminar,
+ * se queda en el último fotograma hasta que pase a la escena siguiente. Nunca muestra controles.
+ */
+function MascotScene({ now, startedAt, active, audio, preview, mascotUrl }: SceneArgs) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const [state, setState] = useState<VideoState>(() => (now() < startedAt ? 'waiting' : 'playing'));
+  const wantSound = audio && !preview;
+  const [muted, setMuted] = useState(!wantSound);
+  useEffect(() => setMuted(!wantSound), [wantSound]);
+  useEffect(() => {
+    const v = ref.current;
+    if (v) v.muted = muted;
+  }, [muted]);
+  // La copia local precargada solo sustituye a la URL pública mientras el vídeo aún no ha arrancado:
+  // cambiar la fuente en plena reproducción lo reiniciaría (salto visible) y cortaría la reproducción.
+  const wanted = mascotUrl || MASCOT_VIDEO.src;
+  const [src, setSrc] = useState(wanted);
+  useEffect(() => {
+    if (wanted !== src && (!active || now() < startedAt - 1000)) setSrc(wanted);
+  }, [wanted, src, active, now, startedAt]);
+
+  useEffect(() => {
+    const v = ref.current;
+    if (!v || !active) return;
+    let timer = 0;
+    let alive = true;
+    const play = () => {
+      v.play().catch((e: unknown) => {
+        // Sin permiso para sonar: se reproduce en silencio antes que quedarse parado. Otros fallos
+        // (p. ej. una reproducción interrumpida) no quitan el sonido: se reintenta en el siguiente paso.
+        if (alive && !v.muted && (e as { name?: string } | null)?.name === 'NotAllowedError') {
+          v.muted = true;
+          setMuted(true);
+          void v.play().catch(() => undefined);
+        }
+      });
+    };
+    const step = () => {
+      if (!alive) return;
+      const target = (now() - startedAt) / 1000;
+      const end = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : MASCOT_VIDEO.durationMs / 1000;
+      let wait = 1000;
+      if (target < 0) {
+        if (!v.paused) v.pause();
+        if (v.readyState >= 1 && v.currentTime > 0.01) v.currentTime = 0;
+        setState('waiting');
+        wait = Math.max(10, Math.min(1000, -target * 1000));
+      } else if (target >= end - 0.03) {
+        // Se queda el último fotograma.
+        if (!v.paused) v.pause();
+        if (v.readyState >= 1 && v.currentTime < end - 0.1) v.currentTime = Math.max(0, end - 0.04);
+        setState('ended');
+      } else {
+        if (v.paused) {
+          if (v.readyState >= 1) v.currentTime = target;
+          v.playbackRate = 1;
+          play();
+          wait = 400;
+        } else {
+          const diff = v.currentTime - target;
+          if (Math.abs(diff) > 0.25) {
+            v.currentTime = target;
+            v.playbackRate = 1;
+          } else {
+            v.playbackRate = Math.abs(diff) < 0.02 ? 1 : Math.min(1.03, Math.max(0.97, 1 - diff));
+          }
+        }
+        setState('playing');
+      }
+      timer = window.setTimeout(step, wait);
+    };
+    step();
+    const onMeta = () => step();
+    v.addEventListener('loadedmetadata', onMeta);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+      v.removeEventListener('loadedmetadata', onMeta);
+    };
+  }, [active, now, startedAt, src]);
+
+  return (
+    <div className="nv nv-mascot" data-testid="mascot-scene">
+      {/* Vídeo de presentación sin diálogo escrito: la locución sale por el equipo de sonido. */}
+      {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
+      <video
+        ref={ref}
+        className="nv-mascot__video"
+        src={src}
+        poster={MASCOT_VIDEO.poster}
+        muted={muted}
+        playsInline
+        preload="auto"
+        disablePictureInPicture
+        controlsList="nodownload nofullscreen noremoteplayback"
+        tabIndex={-1}
+        data-testid="mascot-video"
+        data-video-state={state}
+        data-muted={muted ? 'true' : 'false'}
+      />
+      <img className={`nv-mascot__poster ${state === 'waiting' ? 'is-on' : ''}`} src={MASCOT_VIDEO.poster} alt="" aria-hidden="true" />
     </div>
   );
 }
@@ -447,6 +565,8 @@ function SolScene(p: SceneArgs) {
   const wantSound = sol.sound && audio && !preview;
   const [attempt, setAttempt] = useState(0);
   const [muted, setMuted] = useState(!wantSound);
+  // Si cambia la salida del sonido (p. ej. a «Por el equipo del DJ»), la emisión se silencia al momento.
+  useEffect(() => setMuted(!wantSound), [wantSound]);
   const [status, setStatus] = useState<SolStatus>('loading');
   const source = useMemo(() => {
     if (solFallback || sol.mode === 'fallback') return null;

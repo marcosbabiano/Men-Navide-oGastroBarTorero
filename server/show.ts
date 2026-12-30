@@ -5,36 +5,47 @@
  * Claves:
  *   signage/show/config           Configuración del espectáculo (con revisión).
  *   signage/show/live/<canal>     Estado en directo («live» = todas las teles, «test» = pantallas de prueba).
- *   signage/show/videos           Índice de vídeos subidos.
- *   video/<id>/<n>  (media)       Trozos de 3 MB de cada vídeo.
+ *   signage/show/videos           Índice de vídeos y audios subidos (`kind`: video | audio).
+ *   signage/show/audio-stations/<canal>  Latidos de los ordenadores activados como salida de sonido del DJ.
+ *   video/<id>/<n>  (media)       Trozos de 3 MB de cada vídeo o audio.
  *
  * Televisiones (sin sesión; respuestas cacheadas en la CDN y purgadas al instante con cada orden):
  *   GET /api/screen/show/<canal>         Configuración + estado + imágenes necesarias.
  *   GET /api/screen/time                 Hora del servidor (sin caché) para sincronizar el reloj.
- *   GET /api/screen/video/<id>/<n>       Trozo n de un vídeo (inmutable).
+ *   GET /api/screen/video/<id>/<n>       Trozo n de un vídeo o audio subido (inmutable).
  *
  * Panel (rol «admin» + CSRF, dentro de /api/admin):
- *   GET    /signage/show                 Configuración, estado de los dos canales y vídeos.
+ *   GET    /signage/show                 Configuración, estado de los dos canales, vídeos/audios y ordenadores de sonido.
  *   PUT    /signage/show/config          Guardar { config, baseRevision }.
- *   POST   /signage/show/command         { channel, action, scene?, seconds?, on? }.
- *   POST   /signage/videos               Crear { name, bytes } → { video, chunkBytes }.
+ *   POST   /signage/show/command         { channel, action, scene?, seconds?, on?, cue?, linkScene? }.
+ *   POST   /signage/show/audio-station   Latido del ordenador del DJ { channel, stationId, name, device, ready, playing }.
+ *   POST   /signage/videos               Crear { name, bytes, kind? } → { video, chunkBytes }.
  *   PUT    /signage/videos/<id>/<n>      Subir el trozo n (application/octet-stream).
  *   POST   /signage/videos/<id>/complete Comprobar y cerrar la subida.
  *   DELETE /signage/videos/<id>          Borrar (si no está en uso).
  */
 import { formatIssues } from '../shared/schema.ts';
+import { AUDIO_CUES } from '../shared/show-assets.ts';
 import type { MediaAsset } from '../shared/schema.ts';
 import { mediaMapForRefs, buildMediaMap } from '../shared/public.ts';
 import {
   applyShowCommand,
+  audioStationReportSchema,
+  AUDIO_MAX_BYTES,
+  STATION_FRESH_MS,
+  STATION_PRUNE_MS,
+  type AudioStation,
   defaultShowConfig,
+  MEDIA_KINDS,
+  mediaKindOf,
+  publicMedia,
   defaultShowLive,
   SHOW_ACTIONS,
   SHOW_CHANNELS,
   SHOW_SCENES,
   showConfigSchema,
   showLiveSchema,
-  sniffVideoType,
+  sniffMediaType,
   VIDEO_CHUNK_BYTES,
   VIDEO_MAX_BYTES,
   type ShowChannel,
@@ -42,6 +53,8 @@ import {
   type ShowConfig,
   type ShowLive,
   type ShowPayload,
+  type MediaKind,
+  type PublicMedia,
   type ShowVideo,
 } from '../shared/show.ts';
 import { ApiError, json, noStore, readJson } from './http.ts';
@@ -56,6 +69,7 @@ const K = {
   config: 'signage/show/config',
   live: (ch: ShowChannel) => `signage/show/live/${ch}`,
   videos: 'signage/show/videos',
+  stations: (ch: ShowChannel) => `signage/show/audio-stations/${ch}`,
   chunk: (id: string, n: number) => `video/${id}/${n}`,
 };
 
@@ -73,6 +87,11 @@ function modified(res: { modified: boolean } | void): boolean {
 export function isChannel(v: unknown): v is ShowChannel {
   return typeof v === 'string' && (SHOW_CHANNELS as readonly string[]).includes(v);
 }
+
+/** Normaliza el índice (los registros antiguos no tienen `kind`: son vídeos). */
+const normalizeMedia = (v: ShowVideo): ShowVideo => ({ ...v, kind: mediaKindOf(v) });
+const unsupported = (kind: MediaKind) =>
+  new ApiError(415, 'unsupported', kind === 'audio' ? 'Formato no admitido. Usa un audio MP3, WAV, M4A u OGG.' : 'Formato no admitido. Usa un vídeo MP4 (H.264) o WebM.');
 
 export class ShowRepo {
   constructor(
@@ -94,8 +113,15 @@ export class ShowRepo {
   async saveConfig(value: unknown, baseRevision: number, who: string): Promise<ShowConfigDoc> {
     const parsed = showConfigSchema.safeParse(value);
     if (!parsed.success) throw new ApiError(422, 'validation', 'Hay datos no válidos en el espectáculo.', formatIssues(parsed.error));
-    if (parsed.data.sol.videoId && !(await this.getVideo(parsed.data.sol.videoId))?.complete) {
-      throw new ApiError(422, 'validation', 'El vídeo seleccionado no existe o no terminó de subirse.');
+    if (parsed.data.sol.videoId) {
+      const v = await this.getVideo(parsed.data.sol.videoId);
+      if (!v?.complete || mediaKindOf(v) !== 'video') throw new ApiError(422, 'validation', 'El vídeo seleccionado no existe o no terminó de subirse.');
+    }
+    for (const cue of AUDIO_CUES) {
+      const id = parsed.data.audio.cues[cue].mediaId;
+      if (!id) continue;
+      const a = await this.getVideo(id);
+      if (!a?.complete || mediaKindOf(a) !== 'audio') throw new ApiError(422, 'validation', 'La grabación elegida para una pista de audio no existe o no terminó de subirse.');
     }
     const current = await this.kv.getWithMetadata(K.config, STRONG);
     const rev = (current?.data as ShowConfigDoc | null)?.revision ?? 0;
@@ -136,7 +162,7 @@ export class ShowRepo {
 
   /* ---------- vídeos ---------- */
   async listVideos(): Promise<ShowVideo[]> {
-    return ((await this.kv.get(K.videos, STRONG)) as ShowVideo[] | null) ?? [];
+    return (((await this.kv.get(K.videos, STRONG)) as ShowVideo[] | null) ?? []).map(normalizeMedia);
   }
 
   async getVideo(id: string): Promise<ShowVideo | null> {
@@ -160,17 +186,22 @@ export class ShowRepo {
     return this.bin;
   }
 
-  async createVideo(nameRaw: unknown, bytesRaw: unknown, who: string): Promise<ShowVideo> {
+  async createVideo(nameRaw: unknown, bytesRaw: unknown, who: string, kindRaw: unknown = 'video'): Promise<ShowVideo> {
     const name = typeof nameRaw === 'string' ? [...nameRaw].filter((c) => c.charCodeAt(0) >= 32 && c.charCodeAt(0) !== 127).join('').trim().slice(0, 120) : '';
     const bytes = Number(bytesRaw);
-    if (!name) throw new ApiError(400, 'bad_request', 'Falta el nombre del vídeo.');
-    if (!Number.isInteger(bytes) || bytes < 1000) throw new ApiError(400, 'bad_request', 'Tamaño de vídeo no válido.');
+    if (!MEDIA_KINDS.includes(kindRaw as never)) throw new ApiError(400, 'bad_request', 'Tipo de archivo no válido.');
+    const kind = kindRaw as MediaKind;
+    const what = kind === 'audio' ? 'audio' : 'vídeo';
+    if (!name) throw new ApiError(400, 'bad_request', `Falta el nombre del ${what}.`);
+    if (!Number.isInteger(bytes) || bytes < 1000) throw new ApiError(400, 'bad_request', `Tamaño de ${what} no válido.`);
+    if (kind === 'audio' && bytes > AUDIO_MAX_BYTES) throw new ApiError(413, 'payload_too_large', `El audio supera ${Math.round(AUDIO_MAX_BYTES / 1e6)} MB. Expórtalo en MP3 (320 kbps) e inténtalo de nuevo.`);
     if (bytes > VIDEO_MAX_BYTES) throw new ApiError(413, 'payload_too_large', `El vídeo supera ${Math.round(VIDEO_MAX_BYTES / 1e6)} MB. Comprímelo (1080p, H.264) e inténtalo de nuevo.`);
     const rnd = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(36).padStart(2, '0')).join('').slice(0, 14);
     const video: ShowVideo = {
       id: `v-${rnd}`,
+      kind,
       name,
-      type: 'video/mp4',
+      type: kind === 'audio' ? 'audio/mpeg' : 'video/mp4',
       bytes,
       chunks: Math.ceil(bytes / VIDEO_CHUNK_BYTES),
       complete: false,
@@ -178,34 +209,32 @@ export class ShowRepo {
       uploadedBy: who,
     };
     const list = await this.listVideos();
-    if (list.length >= 20) throw new ApiError(409, 'too_many', 'Ya hay 20 vídeos. Borra alguno antes de subir otro.');
+    if (list.length >= 30) throw new ApiError(409, 'too_many', 'Ya hay 30 archivos subidos. Borra alguno antes de subir otro.');
     await this.writeVideos((l) => [...l, video]);
     return video;
   }
 
   async putChunk(id: string, n: number, body: ArrayBuffer): Promise<void> {
     const v = await this.getVideo(id);
-    if (!v) throw new ApiError(404, 'not_found', 'Ese vídeo no existe.');
-    if (v.complete) throw new ApiError(409, 'complete', 'Ese vídeo ya está completo.');
-    if (!Number.isInteger(n) || n < 0 || n >= v.chunks) throw new ApiError(400, 'bad_chunk', 'Trozo de vídeo no válido.');
+    if (!v) throw new ApiError(404, 'not_found', 'Ese archivo no existe.');
+    if (v.complete) throw new ApiError(409, 'complete', 'Ese archivo ya está completo.');
+    if (!Number.isInteger(n) || n < 0 || n >= v.chunks) throw new ApiError(400, 'bad_chunk', 'Trozo no válido.');
     const expected = n === v.chunks - 1 ? v.bytes - n * VIDEO_CHUNK_BYTES : VIDEO_CHUNK_BYTES;
     if (body.byteLength !== expected) throw new ApiError(400, 'bad_chunk', 'El trozo no tiene el tamaño esperado. Vuelve a intentarlo.');
-    if (n === 0 && !sniffVideoType(new Uint8Array(body.slice(0, 16)))) {
-      throw new ApiError(415, 'unsupported', 'Formato no admitido. Usa un vídeo MP4 (H.264) o WebM.');
-    }
+    if (n === 0 && !sniffMediaType(new Uint8Array(body.slice(0, 16)), mediaKindOf(v))) throw unsupported(mediaKindOf(v));
     await this.requireBin().set(K.chunk(id, n), body);
   }
 
   async completeVideo(id: string): Promise<ShowVideo> {
     const v = await this.getVideo(id);
-    if (!v) throw new ApiError(404, 'not_found', 'Ese vídeo no existe.');
+    if (!v) throw new ApiError(404, 'not_found', 'Ese archivo no existe.');
     const bin = this.requireBin();
     const first = await bin.get(K.chunk(id, 0), { type: 'arrayBuffer' });
-    const type = first ? sniffVideoType(new Uint8Array(first.slice(0, 16))) : null;
-    if (!type) throw new ApiError(415, 'unsupported', 'Formato no admitido. Usa un vídeo MP4 (H.264) o WebM.');
+    const type = first ? sniffMediaType(new Uint8Array(first.slice(0, 16)), mediaKindOf(v)) : null;
+    if (!type) throw unsupported(mediaKindOf(v));
     for (let n = 1; n < v.chunks; n++) {
       const c = await bin.get(K.chunk(id, n), { type: 'arrayBuffer' });
-      if (!c) throw new ApiError(409, 'incomplete', `Falta el trozo ${n + 1} de ${v.chunks}. Vuelve a subir el vídeo.`);
+      if (!c) throw new ApiError(409, 'incomplete', `Falta el trozo ${n + 1} de ${v.chunks}. Vuelve a subir el archivo.`);
     }
     const done: ShowVideo = { ...v, type, complete: true };
     await this.writeVideos((l) => l.map((x) => (x.id === id ? done : x)));
@@ -214,12 +243,51 @@ export class ShowRepo {
 
   async deleteVideo(id: string): Promise<void> {
     const v = await this.getVideo(id);
-    if (!v) throw new ApiError(404, 'not_found', 'Ese vídeo no existe.');
+    if (!v) throw new ApiError(404, 'not_found', 'Ese archivo no existe.');
     const { config } = await this.readConfig();
     if (config.sol.videoId === id) throw new ApiError(409, 'in_use', 'Ese vídeo está seleccionado para la Puerta del Sol. Elige otra fuente antes de borrarlo.');
+    if (AUDIO_CUES.some((c) => config.audio.cues[c].mediaId === id)) {
+      throw new ApiError(409, 'in_use', 'Esa grabación sustituye a una pista del DJ. Vuelve a la pista incluida (y guarda) antes de borrarla.');
+    }
     await this.writeVideos((l) => l.filter((x) => x.id !== id));
     const bin = this.requireBin();
     for (let n = 0; n < v.chunks; n++) await bin.delete(K.chunk(id, n));
+  }
+
+  /** Grabaciones propias completas que usan las pistas del DJ (para descargarlas en su ordenador). */
+  async audioMediaFor(config: ShowConfig): Promise<Record<string, PublicMedia>> {
+    const ids = new Set(AUDIO_CUES.map((c) => config.audio.cues[c].mediaId).filter((x): x is string => !!x));
+    if (!ids.size) return {};
+    const list = await this.listVideos();
+    // Solo lo necesario para descargarlas (sin nombre del archivo ni quién lo subió: el canal es público).
+    return Object.fromEntries(list.filter((v) => ids.has(v.id) && v.complete && mediaKindOf(v) === 'audio').map((v) => [v.id, publicMedia(v)]));
+  }
+
+  /* ---------- ordenadores de sonido ---------- */
+  async stationBeat(report: unknown, who: string): Promise<AudioStation> {
+    const parsed = audioStationReportSchema.safeParse(report);
+    if (!parsed.success) throw new ApiError(422, 'validation', 'Estado del ordenador de sonido no válido.', formatIssues(parsed.error));
+    const { channel, ...rest } = parsed.data;
+    const nowMs = this.now().getTime();
+    const station: AudioStation = { ...rest, lastSeen: new Date(nowMs).toISOString(), who: who.slice(0, 200) };
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const res = await this.kv.getWithMetadata(K.stations(channel), STRONG);
+      const cur = (res?.data as Record<string, AudioStation> | null) ?? {};
+      const next: Record<string, AudioStation> = {};
+      for (const [id, s] of Object.entries(cur)) if (nowMs - Date.parse(s.lastSeen) <= STATION_PRUNE_MS) next[id] = s;
+      next[station.stationId] = station;
+      const opts = res ? (res.etag ? { onlyIfMatch: res.etag } : undefined) : { onlyIfNew: true };
+      if (modified(await this.kv.setJSON(K.stations(channel), next, opts))) return station;
+    }
+    throw new ApiError(409, 'conflict', 'No se pudo registrar el ordenador de sonido. Se reintentará.');
+  }
+
+  async listStations(ch: ShowChannel): Promise<AudioStation[]> {
+    const nowMs = this.now().getTime();
+    const map = ((await this.kv.get(K.stations(ch), STRONG)) as Record<string, AudioStation> | null) ?? {};
+    return Object.values(map)
+      .filter((s) => nowMs - Date.parse(s.lastSeen) <= STATION_FRESH_MS)
+      .sort((a, b) => a.stationId.localeCompare(b.stationId));
   }
 
   async serveChunk(id: string, n: number): Promise<Response> {
@@ -285,7 +353,8 @@ export async function handleShowScreen(req: Request, path: string, deps: ShowDep
     const refs = [doc.config.cow.photo].filter((r): r is NonNullable<typeof r> => !!r);
     const media = { ...(pub ? buildMediaMap(pub.content, uploads) : {}), ...mediaMapForRefs(refs, uploads) };
     const video = doc.config.sol.videoId ? await repo.getVideo(doc.config.sol.videoId) : null;
-    const body: ShowPayload = { channel: ch, config: doc.config, configRevision: doc.revision, live, signageRevision, media, video: video?.complete ? video : null };
+    const audioMedia = await repo.audioMediaFor(doc.config);
+    const body: ShowPayload = { channel: ch, config: doc.config, configRevision: doc.revision, live, signageRevision, media, video: video?.complete ? publicMedia(video) : null, audioMedia };
     return json(200, body, {
       'Cache-Control': 'public, max-age=0, must-revalidate',
       'Netlify-CDN-Cache-Control': 'public, durable, s-maxage=600, stale-while-revalidate=5',
@@ -310,8 +379,22 @@ export async function handleShowAdmin(req: Request, path: string, who: string, d
 
   if (path === '/signage/show') {
     if (method !== 'GET') throw new ApiError(405, 'method_not_allowed', 'Usa GET.');
-    const [doc, live, test, videos] = await Promise.all([repo.readConfig(), repo.readLive('live'), repo.readLive('test'), repo.listVideos()]);
-    return json(200, { ...doc, live, test, videos, serverTime: now().getTime() }, noStore());
+    const [doc, live, test, videos, stLive, stTest] = await Promise.all([
+      repo.readConfig(),
+      repo.readLive('live'),
+      repo.readLive('test'),
+      repo.listVideos(),
+      repo.listStations('live'),
+      repo.listStations('test'),
+    ]);
+    return json(200, { ...doc, live, test, videos, audioStations: { live: stLive, test: stTest }, serverTime: now().getTime() }, noStore());
+  }
+
+  if (path === '/signage/show/audio-station') {
+    if (method !== 'POST') throw new ApiError(405, 'method_not_allowed', 'Usa POST.');
+    const body = await readJson(req, 4_000);
+    const station = await repo.stationBeat(body, who);
+    return json(200, { ok: true, station, serverTime: now().getTime() }, noStore());
   }
 
   if (path === '/signage/show/config') {
@@ -325,13 +408,21 @@ export async function handleShowAdmin(req: Request, path: string, who: string, d
 
   if (path === '/signage/show/command') {
     if (method !== 'POST') throw new ApiError(405, 'method_not_allowed', 'Usa POST.');
-    const body = await readJson<{ channel?: unknown; action?: unknown; scene?: unknown; seconds?: unknown; on?: unknown }>(req, 2_000);
+    const body = await readJson<{ channel?: unknown; action?: unknown; scene?: unknown; seconds?: unknown; on?: unknown; cue?: unknown; linkScene?: unknown }>(req, 2_000);
     if (!isChannel(body.channel)) throw new ApiError(400, 'bad_channel', 'Canal no válido.');
     if (!SHOW_ACTIONS.includes(body.action as never)) throw new ApiError(400, 'bad_command', 'Acción no reconocida.');
     if (body.scene !== undefined && !SHOW_SCENES.includes(body.scene as never)) throw new ApiError(400, 'bad_command', 'Escena no válida.');
+    if (body.cue !== undefined && !AUDIO_CUES.includes(body.cue as never)) throw new ApiError(400, 'bad_command', 'Pista de audio no válida.');
     const live = await repo.command(
       body.channel,
-      { action: body.action as ShowCommand['action'], scene: body.scene as ShowCommand['scene'], seconds: typeof body.seconds === 'number' ? body.seconds : undefined, on: body.on === true },
+      {
+        action: body.action as ShowCommand['action'],
+        scene: body.scene as ShowCommand['scene'],
+        seconds: typeof body.seconds === 'number' ? body.seconds : undefined,
+        on: body.on === true,
+        cue: body.cue as ShowCommand['cue'],
+        linkScene: typeof body.linkScene === 'boolean' ? body.linkScene : undefined,
+      },
       who,
     );
     const cachePurged = await tryPurge(deps, [showTag(body.channel)]);
@@ -340,8 +431,8 @@ export async function handleShowAdmin(req: Request, path: string, who: string, d
 
   if (path === '/signage/videos') {
     if (method !== 'POST') throw new ApiError(405, 'method_not_allowed', 'Usa POST.');
-    const body = await readJson<{ name?: unknown; bytes?: unknown }>(req, 2_000);
-    const video = await repo.createVideo(body.name, body.bytes, who);
+    const body = await readJson<{ name?: unknown; bytes?: unknown; kind?: unknown }>(req, 2_000);
+    const video = await repo.createVideo(body.name, body.bytes, who, body.kind ?? 'video');
     return json(201, { video, chunkBytes: VIDEO_CHUNK_BYTES }, noStore());
   }
 

@@ -16,9 +16,13 @@
 /media/seed/*
   Cache-Control: public, max-age=2592000
 
+/nochevieja/*
+  Cache-Control: public, max-age=3600
+
 /admin*
   X-Robots-Tag: noindex, nofollow
   Cache-Control: no-store
+  Permissions-Policy: camera=(), microphone=(self), geolocation=(), payment=(), usb=(), interest-cohort=()
 
 /preview*
   X-Robots-Tag: noindex, nofollow

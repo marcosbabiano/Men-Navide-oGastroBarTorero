@@ -15,7 +15,8 @@ import { Runner, type RunnerHandle, type RunnerReport } from './Runner.tsx';
 import type { RenderQuality } from './common.tsx';
 import { resolveShow, type ResolvedShow } from '../../shared/show.ts';
 import { ShowStage } from './show/ShowStage.tsx';
-import { useAudioUnlocked, useServerClock, useShowChannel, useVideoBlob } from './show/sync.ts';
+import { useAudioUnlocked, useServerClock, useShowChannel, useStaticBlob, useVideoBlob } from './show/sync.ts';
+import { MASCOT_VIDEO } from '../../shared/show-assets.ts';
 import { detectQuality, enterFullscreen, FpsMeter, keepAwake, LS, lsGet, lsSet, resolveQuality, screenResolution, sha256Hex, toggleFullscreen } from './device.ts';
 
 interface CachedState {
@@ -393,11 +394,13 @@ export function PlayerApp() {
     [config, directives],
   );
   /* ---------- espectáculo de Nochevieja ---------- */
-  const audioRef = useRef(audio);
-  useEffect(() => {
-    audioRef.current = audio;
-  });
   const showPayload = show.payload;
+  // Con el sonido por el equipo del DJ, las teles no suenan nunca (ni efectos, ni emisión, ni vídeo).
+  const djMuted = (showPayload?.config.audio?.output ?? 'dj') === 'dj';
+  const audioRef = useRef<boolean | 'dj-muted'>(audio);
+  useEffect(() => {
+    audioRef.current = djMuted ? 'dj-muted' : audio;
+  });
   const [resolved, setResolved] = useState<ResolvedShow | null>(null);
   useEffect(() => {
     if (!showPayload || FORCED_SCENE) {
@@ -432,6 +435,8 @@ export function PlayerApp() {
     if (showOn) setOverlay(false);
   }, [showOn]);
   const video = useVideoBlob(showPayload?.video ?? null, showPayload?.config.sol.mode === 'upload');
+  // El vídeo de la mascota se descarga en cuanto hay espectáculo configurado, para que arranque al instante.
+  const mascot = useStaticBlob(showPayload ? MASCOT_VIDEO.src : null);
   const showData = useMemo(() => (data && showPayload ? { ...data, media: { ...data.media, ...showPayload.media } } : data), [data, showPayload]);
 
   const dataKey = `${configRev}|${payload?.publishedAt ?? ''}|${payload ? 1 : 0}|${directives?.version ?? 0}`;
@@ -452,9 +457,10 @@ export function PlayerApp() {
             now={nowMs}
             data={showData}
             videoUrl={video.url}
+            mascotUrl={mascot.url}
             solFallback={showPayload.live.solFallback}
             quality={quality}
-            audio={audio}
+            audio={audio && !djMuted}
           />
         ) : data ? (
           <Runner

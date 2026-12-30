@@ -3,11 +3,11 @@
  *  - Reloj sincronizado con el servidor (varias muestras, se queda la de menor latencia).
  *  - Consulta del canal cada 2 s (respuesta cacheada en la CDN y purgada con cada orden del panel),
  *    con reintentos y copia local para seguir funcionando si se cae la conexión.
- *  - Descarga anticipada del vídeo subido (por trozos) para reproducirlo sin cortes.
+ *  - Descarga anticipada del vídeo subido (por trozos) y del vídeo de la mascota para reproducirlos sin cortes.
  *  - Desbloqueo del sonido y efectos sintetizados (sin archivos de audio externos).
  */
 import { useEffect, useRef, useState } from 'react';
-import type { ShowChannel, ShowPayload, ShowVideo } from '../../../shared/show.ts';
+import type { PublicMedia, ShowChannel, ShowPayload } from '../../../shared/show.ts';
 
 const LS_KEY = (ch: ShowChannel) => `torero-show-${ch}`;
 
@@ -113,7 +113,7 @@ export function useShowChannel(channel: ShowChannel, intervalMs = 2000): { paylo
 }
 
 /** Descarga un vídeo subido (por trozos) y lo deja listo en memoria como URL local. */
-export function useVideoBlob(video: ShowVideo | null, enabled: boolean): { url: string | null; progress: number; failed: boolean } {
+export function useVideoBlob(video: PublicMedia | null, enabled: boolean): { url: string | null; progress: number; failed: boolean } {
   const [state, setState] = useState<{ id: string | null; url: string | null; progress: number; failed: boolean }>({ id: null, url: null, progress: 0, failed: false });
   const id = enabled && video?.complete ? video.id : null;
   useEffect(() => {
@@ -151,6 +151,41 @@ export function useVideoBlob(video: ShowVideo | null, enabled: boolean): { url: 
     };
   }, [id, video]);
   return state.id === id ? state : { url: null, progress: 0, failed: false };
+}
+
+/**
+ * Precarga un archivo estático (p. ej. el vídeo de la mascota) en memoria como URL local, para que se
+ * reproduzca sin cortes aunque falle la red. Mientras tanto, o si la descarga falla, devuelve la URL original.
+ */
+export function useStaticBlob(src: string | null): { url: string | null; loaded: boolean } {
+  const [state, setState] = useState<{ src: string | null; url: string | null }>({ src: null, url: null });
+  useEffect(() => {
+    if (!src) return;
+    let alive = true;
+    let url: string | null = null;
+    const run = async () => {
+      for (let attempt = 0; attempt < 4 && alive; attempt++) {
+        try {
+          const res = await fetch(src);
+          if (!res.ok) throw new Error(String(res.status));
+          const blob = await res.blob();
+          if (!alive) return;
+          url = URL.createObjectURL(blob);
+          setState({ src, url });
+          return;
+        } catch {
+          await new Promise((r) => setTimeout(r, 2000 * (attempt + 1)));
+        }
+      }
+    };
+    void run();
+    return () => {
+      alive = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [src]);
+  if (!src) return { url: null, loaded: false };
+  return state.src === src && state.url ? { url: state.url, loaded: true } : { url: src, loaded: false };
 }
 
 /* ---------------- Sonido ---------------- */

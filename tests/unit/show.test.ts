@@ -203,7 +203,8 @@ describe('API del espectáculo', () => {
     const s = await (await admin('/signage/show')).json();
     const config = { ...s.config, sol: { ...s.config.sol, mode: 'upload', videoId: video.id } };
     expect((await admin('/signage/show/config', { method: 'PUT', body: JSON.stringify({ config, baseRevision: s.revision }) })).status).toBe(200);
-    expect((await (await screen('/api/screen/show/live')).json()).video.id).toBe(video.id);
+    // El canal público de las teles solo lleva lo necesario para descargarlo (ni el nombre ni quién lo subió).
+    expect((await (await screen('/api/screen/show/live')).json()).video).toEqual({ id: video.id, type: 'video/mp4', bytes, chunks: 2, complete: true });
     expect((await admin(`/signage/videos/${video.id}`, { method: 'DELETE' })).status).toBe(409);
   });
 

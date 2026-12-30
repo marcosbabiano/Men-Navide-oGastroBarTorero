@@ -10,6 +10,8 @@ import { produce, type Draft } from 'immer';
 import {
   chimeAtMs,
   DEFAULT_COW_TEXT,
+  MASCOT_NEXT,
+  mediaKindOf,
   parseYouTube,
   resolveShow,
   SHOW_SCENE_LABEL,
@@ -29,16 +31,21 @@ import {
 import { formatIssues } from '../../../shared/schema.ts';
 import { isOnline, TZ } from '../../../shared/signage.ts';
 import { ShowStage } from '../../screen/show/ShowStage.tsx';
-import { adminApi, HttpError } from '../api.ts';
+import { adminApi, HttpError, type ShowState } from '../api.ts';
 import { ImagePicker } from '../media.tsx';
-import { Badge, Card, TextArea, TextField, Toggle, useConfirm, useToast } from '../ui.tsx';
+import { Badge, Card, Select, TextArea, TextField, Toggle, useConfirm, useToast } from '../ui.tsx';
+import { AUDIO_CUES, MASCOT_VIDEO } from '../../../shared/show-assets.ts';
 import { ago, NumberField } from './helpers.tsx';
 import { PartyEditor } from './Scenes.tsx';
 import { useSignage } from './state.tsx';
+import { AudioControl } from './AudioControl.tsx';
+import { audioStation } from '../audio/station.ts';
+import { uploadChunked } from './upload.ts';
 
-const SCENE_ICON: Record<ShowScene, string> = { cow: '🐮', countdown: '⏱', sol: '🔔', newyear: '🎆', party: '✨' };
+const SCENE_ICON: Record<ShowScene, string> = { cow: '🐮', mascot: '🐂', countdown: '⏱', sol: '🔔', newyear: '🎆', party: '✨' };
 const SCENE_HINT: Record<ShowScene, string> = {
   cow: 'Precampanadas: foto de la vaca, eslogan y mensaje animado.',
+  mascot: 'Vídeo de la mascota en las teles (en silencio) con su voz por el equipo del DJ.',
   countdown: 'Reloj de lujo sincronizado hasta las campanadas.',
   sol: 'Emisión de la Puerta del Sol con escena propia de respaldo.',
   newyear: 'Fuegos, confeti y luces. Después, modo fiesta.',
@@ -52,7 +59,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 /* ---------------- estado ---------------- */
 function useShowState() {
   const toast = useToast();
-  const [state, setState] = useState<{ config: ShowConfig; revision: number; live: ShowLive; test: ShowLive; videos: ShowVideo[] } | null>(null);
+  const [state, setState] = useState<{ config: ShowConfig; revision: number; live: ShowLive; test: ShowLive; videos: ShowVideo[]; audioStations: ShowState['audioStations'] } | null>(null);
   const [draft, setDraft] = useState<ShowConfig | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -73,7 +80,7 @@ function useShowState() {
       offset.current = s.serverTime - (t0 + t1) / 2;
       setState((prev) => {
         if (full || !prev || (!dirtyRef.current && prev.revision !== s.revision)) setDraft(s.config);
-        return { config: s.config, revision: s.revision, live: s.live, test: s.test, videos: s.videos };
+        return { config: s.config, revision: s.revision, live: s.live, test: s.test, videos: s.videos, audioStations: s.audioStations ?? { live: [], test: [] } };
       });
       setError(null);
       setOnline(true);
@@ -108,6 +115,15 @@ function useShowState() {
       const r = await adminApi.saveShow(draft, state.revision);
       setState({ ...state, config: draft, revision: r.revision });
       toast.show({ kind: 'success', title: 'Espectáculo guardado', text: 'Las televisiones lo recibirán en unos segundos.' });
+      // Las grabaciones propias que se acaban de sustituir (o quitar) ya no las usa nada: se borran.
+      const inUse = (c: ShowConfig) => new Set(AUDIO_CUES.map((cue) => c.audio.cues[cue].mediaId).filter((x): x is string => !!x));
+      const now = inUse(draft);
+      const orphans = [...inUse(state.config)].filter((id) => !now.has(id));
+      if (orphans.length) {
+        // El servidor no deja borrar nada que siga en uso (409): en ese caso, simplemente se conserva.
+        await Promise.all(orphans.map((id) => adminApi.deleteVideo(id).catch(() => undefined)));
+        void load(false);
+      }
       return true;
     } catch (e) {
       toast.show({ kind: 'error', title: 'No se pudo guardar', text: (e as Error).message });
@@ -115,7 +131,7 @@ function useShowState() {
     } finally {
       setSaving(false);
     }
-  }, [draft, state, issues, toast]);
+  }, [draft, state, issues, toast, load]);
 
   const send = useCallback(
     async (channel: ShowChannel, cmd: ShowCommand, okText: string) => {
@@ -138,6 +154,8 @@ function useShowState() {
   const now = useCallback(() => Date.now() + offset.current, []);
   return { now, state, draft, error, saving, busy, online, dirty, issues, update, save, send, reload: () => load(true), refresh: () => load(false), discard: () => state && setDraft(state.config), offset };
 }
+
+export type ShowStateApi = ReturnType<typeof useShowState>;
 
 function useTick(ms = 250) {
   const [, force] = useReducer((x: number) => x + 1, 0);
@@ -181,7 +199,24 @@ export function ShowControl() {
   const st = useShowState();
   const { data, screens, config: signageConfig } = useSignage();
   const confirm = useConfirm();
-  const [channel, setChannel] = useState<ShowChannel>('live');
+  // Si este ordenador ya es la salida de sonido del DJ, el panel abre en su mismo canal.
+  const [channel, setChannel] = useState<ShowChannel>(() => (audioStation.getSnapshot().active ? audioStation.getSnapshot().channel : 'live'));
+  useEffect(() => audioStation.setChannel(channel), [channel]);
+  // En el ordenador del DJ, cambiar de canal corta su sonido: se pide confirmación si suena algo (o va a sonar en < 1 min).
+  const switchChannel = async (next: ShowChannel) => {
+    if (next === channel) return;
+    const snap = audioStation.getSnapshot();
+    if (snap.active && snap.channel !== next && audioStation.isBusy(60_000)) {
+      const ok = await confirm({
+        title: `¿Cambiar a ${next === 'live' ? 'EN DIRECTO' : 'MODO PRUEBA'}?`,
+        text: `Este ordenador es la salida de sonido del DJ y está sonando (o va a sonar en menos de un minuto) una pista de ${channel === 'live' ? 'EN DIRECTO' : 'MODO PRUEBA'}. Si cambias de canal, el sonido del DJ se cortará y este ordenador pasará a seguir ${next === 'live' ? 'EN DIRECTO' : 'MODO PRUEBA'}.`,
+        confirmLabel: 'Cambiar y cortar el sonido',
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    setChannel(next);
+  };
   const [selected, setSelected] = useState<ShowScene>('cow');
   const [previewAt, setPreviewAt] = useState(() => Date.now());
   const [manualSeconds, setManualSeconds] = useState(30);
@@ -227,11 +262,11 @@ export function ShowControl() {
           </p>
         </div>
         <div className="nvc-channel" role="radiogroup" aria-label="Destino de las órdenes">
-          <button type="button" role="radio" aria-checked={isLive} className={isLive ? 'is-on' : ''} onClick={() => setChannel('live')}>
+          <button type="button" role="radio" aria-checked={isLive} className={isLive ? 'is-on' : ''} onClick={() => void switchChannel('live')}>
             <strong>EN DIRECTO</strong>
             <span>Todas las teles</span>
           </button>
-          <button type="button" role="radio" aria-checked={!isLive} className={!isLive ? 'is-on' : ''} onClick={() => setChannel('test')}>
+          <button type="button" role="radio" aria-checked={!isLive} className={!isLive ? 'is-on' : ''} onClick={() => void switchChannel('test')}>
             <strong>MODO PRUEBA</strong>
             <span>/pantalla?canal=prueba</span>
           </button>
@@ -283,6 +318,14 @@ export function ShowControl() {
         <button type="button" className="nvc-big nvc-big--gold" disabled={st.busy} onClick={() => go({ action: 'start' }, 'Espectáculo iniciado')}>
           <span>🐮</span>INICIAR ESPECTÁCULO<small>Precampanadas con la vaca</small>
         </button>
+        <button
+          type="button"
+          className="nvc-big nvc-big--mascot"
+          disabled={st.busy}
+          onClick={() => go({ action: 'scene', scene: 'mascot' }, config.audio.output === 'dj' ? 'Mascota: vídeo en las teles y voz por el DJ' : 'Mascota en las teles (con su sonido)')}
+        >
+          <span>🐂</span>PRESENTAR MASCOTA<small>{config.audio.output === 'dj' ? 'Vídeo en las teles + voz por el DJ' : 'Vídeo con sonido en las teles'}</small>
+        </button>
         <button type="button" className="nvc-big" disabled={st.busy} onClick={() => go({ action: 'cd-target' }, 'Cuenta atrás iniciada')}>
           <span>⏱</span>INICIAR CUENTA ATRÁS<small>Hasta las {config.chimeTime}</small>
         </button>
@@ -306,6 +349,8 @@ export function ShowControl() {
           <span>■</span>DETENER TODO<small>Volver a la programación</small>
         </button>
       </section>
+
+      <AudioControl st={st} channel={channel} />
 
       <section className="nvc-row">
         <Card title="Cuenta atrás" description={`Campanadas: ${fmtMadrid(chimeAt, true)} (hora de Madrid). Hora del servidor ahora: ${fmtMadrid(now)}.`}>
@@ -366,14 +411,15 @@ export function ShowControl() {
                   <strong>{s.name}</strong>
                   <Badge tone={!on ? 'danger' : ok ? 'ok' : 'warn'}>{!on ? 'Sin conexión' : ok ? 'Al día' : 'Pendiente'}</Badge>
                   {s.status?.showScene && <span className="muted">{SHOW_SCENE_LABEL[s.status.showScene as ShowScene] ?? s.status.showScene}</span>}
-                  {s.status && <span className="muted">{s.status.audio ? '🔊 sonido' : '🔇 sin sonido'}</span>}
+                  {s.status && <span className="muted">{s.status.audio === 'dj-muted' ? '🔇 Silencio (sonido por el DJ)' : s.status.audio ? '🔊 sonido' : '🔇 sin sonido'}</span>}
                   {typeof s.status?.clockMs === 'number' && <span className="muted">reloj ±{s.status.clockMs} ms</span>}
                 </li>
               );
             })}
           </ul>
           <p className="field__hint">
-            Abrir en una tele: <code>/pantalla</code> (pulsa F para pantalla completa y haz un clic para activar el sonido). Ensayo: <code>/pantalla?canal=prueba</code>.
+            Abrir en una tele: <code>/pantalla</code> (pulsa F para pantalla completa{config.audio.output === 'tv' ? ' y haz un clic para activar el sonido' : ''}). Ensayo: <code>/pantalla?canal=prueba</code>.
+            {config.audio.output === 'dj' && ' Las teles están en silencio: el sonido sale por el equipo del DJ.'}
           </p>
         </Card>
       </section>
@@ -457,7 +503,12 @@ function ShowSettings({ st }: { st: ReturnType<typeof useShowState> }) {
           <TextField label="Título" value={draft.countdown.title} max={80} onChange={(v) => u((d) => void (d.countdown.title = v))} />
           <TextField label="Subtítulo" value={draft.countdown.subtitle} max={120} onChange={(v) => u((d) => void (d.countdown.subtitle = v))} />
           <Toggle label="Mostrar las 12 uvas durante las campanadas" checked={draft.countdown.grapes} onChange={(v) => u((d) => void (d.countdown.grapes = v))} />
-          <Toggle label="Sonido (tic de los últimos 10 s y campanadas)" checked={draft.countdown.sound} onChange={(v) => u((d) => void (d.countdown.sound = v))} />
+          <Toggle
+            label="Sonido (tic de los últimos 10 s y campanadas)"
+            checked={draft.countdown.sound}
+            onChange={(v) => u((d) => void (d.countdown.sound = v))}
+            hint={draft.audio.output === 'dj' ? 'Ahora las teles están en silencio: las campanadas suenan por el equipo del DJ (CONTROL DE AUDIO).' : undefined}
+          />
         </Card>
 
         <Card title="C · Puerta del Sol" description="Elige la fuente. Si falla o no permite reproducirse insertada, la tele muestra sola la escena propia (reloj dorado, bola y uvas).">
@@ -490,7 +541,16 @@ function ShowSettings({ st }: { st: ReturnType<typeof useShowState> }) {
             <NumberField label="Retraso de la emisión" value={draft.sol.delaySeconds} min={0} max={120} suffix="s" onChange={(v) => u((d) => void (d.sol.delaySeconds = v))} hint="Si la emisión va por detrás del reloj real, retrasa la celebración en esta escena." />
             <NumberField label="Esperar antes de la escena propia" value={draft.sol.fallbackAfterSeconds} min={8} max={120} suffix="s" onChange={(v) => u((d) => void (d.sol.fallbackAfterSeconds = v))} />
           </div>
-          <Toggle label="Con sonido (si la tele lo permite)" checked={draft.sol.sound} onChange={(v) => u((d) => void (d.sol.sound = v))} hint="Si el navegador no deja reproducir con sonido, el vídeo se reproduce en silencio en lugar de quedarse parado." />
+          <Toggle
+            label="Con sonido (si la tele lo permite)"
+            checked={draft.sol.sound}
+            onChange={(v) => u((d) => void (d.sol.sound = v))}
+            hint={
+              draft.audio.output === 'dj'
+                ? 'Con el sonido por el equipo del DJ, la emisión se ve en silencio en las teles (las campanadas las pone el DJ a la hora oficial + el retraso de la emisión).'
+                : 'Si el navegador no deja reproducir con sonido, el vídeo se reproduce en silencio en lugar de quedarse parado.'
+            }
+          />
           <Toggle label="Cuenta atrás discreta sobre la emisión" checked={draft.sol.overlay} onChange={(v) => u((d) => void (d.sol.overlay = v))} />
         </Card>
 
@@ -500,7 +560,24 @@ function ShowSettings({ st }: { st: ReturnType<typeof useShowState> }) {
             <TextField label="Año" value={draft.newyear.year} max={8} onChange={(v) => u((d) => void (d.newyear.year = v))} />
             <TextField label="Subtítulo" value={draft.newyear.subtitle} max={140} onChange={(v) => u((d) => void (d.newyear.subtitle = v))} />
           </div>
-          <Toggle label="Sonido de fuegos artificiales" checked={draft.newyear.sound} onChange={(v) => u((d) => void (d.newyear.sound = v))} />
+          <Toggle
+            label="Sonido de fuegos artificiales"
+            checked={draft.newyear.sound}
+            onChange={(v) => u((d) => void (d.newyear.sound = v))}
+            hint={draft.audio.output === 'dj' ? 'Solo con el sonido en las teles. En modo DJ suena la pista «Celebración de Año Nuevo».' : undefined}
+          />
+        </Card>
+
+        <Card title="Presentación de la mascota" description="Vídeo original de la mascota (16:9, Full HD). En las teles se ve en silencio y su voz suena a la vez por el equipo del DJ.">
+          <Select<ShowConfig['mascot']['next']>
+            label="Al terminar el vídeo, las teles pasan a"
+            value={draft.mascot.next}
+            options={MASCOT_NEXT.map((n) => ({ value: n, label: SHOW_SCENE_LABEL[n] }))}
+            onChange={(v) => u((d) => void (d.mascot.next = v))}
+          />
+          <p className="field__hint">
+            Duración: {Math.round(MASCOT_VIDEO.durationMs / 1000)} s. Archivo: <code>{MASCOT_VIDEO.src}</code>. Cada tele lo descarga al arrancar para reproducirlo sin cortes.
+          </p>
         </Card>
       </div>
       <PartyEditor party={draft.party} onChange={(p) => u((d) => void (d.party = p))} />
@@ -512,7 +589,7 @@ function VideoLibrary({ st }: { st: ReturnType<typeof useShowState> }) {
   const toast = useToast();
   const confirm = useConfirm();
   const [progress, setProgress] = useState<{ name: string; pct: number } | null>(null);
-  const videos = st.state?.videos ?? [];
+  const videos = (st.state?.videos ?? []).filter((v) => mediaKindOf(v) === 'video');
   const draft = st.draft!;
 
   const upload = async (file: File) => {
@@ -522,24 +599,9 @@ function VideoLibrary({ st }: { st: ReturnType<typeof useShowState> }) {
     }
     setProgress({ name: file.name, pct: 0 });
     try {
-      const { video, chunkBytes } = await adminApi.createVideo(file.name, file.size);
-      for (let n = 0; n < video.chunks; n++) {
-        const part = file.slice(n * chunkBytes, Math.min(file.size, (n + 1) * chunkBytes));
-        let ok = false;
-        for (let attempt = 0; attempt < 4 && !ok; attempt++) {
-          try {
-            await adminApi.putVideoChunk(video.id, n, part);
-            ok = true;
-          } catch (e) {
-            if (attempt === 3 || (e instanceof HttpError && e.status >= 400 && e.status < 500 && e.status !== 429)) throw e;
-            await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
-          }
-        }
-        setProgress({ name: file.name, pct: Math.round(((n + 1) / video.chunks) * 100) });
-      }
-      const done = await adminApi.completeVideo(video.id);
+      const video = await uploadChunked(file, 'video', (pct) => setProgress({ name: file.name, pct }));
       st.update((d) => {
-        d.sol.videoId = done.video.id;
+        d.sol.videoId = video.id;
         d.sol.mode = 'upload';
       });
       await st.refresh();

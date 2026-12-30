@@ -342,7 +342,7 @@ export interface ScreenStatus {
   /** Espectáculo de Nochevieja: última orden aplicada, escena, sonido y precisión del reloj. */
   showSeq?: number | null;
   showScene?: string | null;
-  audio?: boolean | null;
+  audio?: boolean | 'dj-muted' | null;
   clockMs?: number | null;
 }
 
@@ -362,7 +362,8 @@ export const statusReportSchema = z.object({
   userAgent: z.string().max(300),
   showSeq: z.number().int().min(0).nullable().optional(),
   showScene: z.string().max(20).nullable().optional(),
-  audio: z.boolean().nullable().optional(),
+  /** true/false: el navegador permite sonido; «dj-muted»: en silencio a propósito (el sonido sale por el equipo del DJ). */
+  audio: z.union([z.boolean(), z.literal('dj-muted')]).nullable().optional(),
   clockMs: z.number().min(0).max(1e7).nullable().optional(),
 });
 
