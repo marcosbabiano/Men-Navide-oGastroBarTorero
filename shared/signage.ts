@@ -53,6 +53,14 @@ export const partySchema = z.object({
   logoY: z.number().min(-0.3).max(0.3),
   text: safeText(80),
   background: hex,
+  /** 0 – 1: láseres finos en abanico (0 = sin láseres). */
+  lasers: z.number().min(0).max(1).default(0.5),
+  /** Ecualizador luminoso en la parte inferior. */
+  equalizer: z.boolean().default(true),
+  /** 0 – 1: ráfagas de confeti dorado de vez en cuando. */
+  confetti: z.number().min(0).max(1).default(0.3),
+  /** Pulsaciones por minuto del «latido» de la luz (suave, sin destellos). */
+  bpm: z.number().int().min(60).max(150).default(120),
 });
 export type PartyConfig = z.infer<typeof partySchema>;
 
@@ -60,27 +68,27 @@ export const PARTY_PRESETS: Record<PartyPresetId, { label: string; description: 
   'gold-night': {
     label: 'Gold Night',
     description: 'Luces doradas y blanco cálido, atmósfera elegante.',
-    config: { preset: 'gold-night', colors: ['#f2c879', '#fff1d6', '#c9a96e'], speed: 0.7, intensity: 0.95, beams: 6, motion: 0.55, particles: 0.45, haze: 0.55, logoScale: 1, logoY: 0, text: '', background: '#0c0806' },
+    config: { preset: 'gold-night', colors: ['#f2c879', '#fff1d6', '#c9a96e'], speed: 0.7, intensity: 0.95, beams: 6, motion: 0.55, particles: 0.45, haze: 0.55, logoScale: 1, logoY: 0, text: '', background: '#0c0806', lasers: 0.5, equalizer: true, confetti: 0.35, bpm: 118 },
   },
   'red-velvet': {
     label: 'Red Velvet',
     description: 'Rojos y burdeos con contrastes oscuros.',
-    config: { preset: 'red-velvet', colors: ['#d4213d', '#7a1430', '#ff6b5e'], speed: 0.6, intensity: 1, beams: 6, motion: 0.5, particles: 0.35, haze: 0.65, logoScale: 1, logoY: 0, text: '', background: '#0d0406' },
+    config: { preset: 'red-velvet', colors: ['#d4213d', '#7a1430', '#ff6b5e'], speed: 0.6, intensity: 1, beams: 6, motion: 0.5, particles: 0.35, haze: 0.65, logoScale: 1, logoY: 0, text: '', background: '#0d0406', lasers: 0.45, equalizer: true, confetti: 0.3, bpm: 112 },
   },
   'club-night': {
     label: 'Club Night',
     description: 'Haces azules, violetas y tonos nocturnos.',
-    config: { preset: 'club-night', colors: ['#3d6bff', '#a23dff', '#21d4fd', '#ff3dbb'], speed: 1, intensity: 1.15, beams: 8, motion: 0.8, particles: 0.6, haze: 0.6, logoScale: 1, logoY: 0, text: '', background: '#05040d' },
+    config: { preset: 'club-night', colors: ['#3d6bff', '#a23dff', '#21d4fd', '#ff3dbb'], speed: 1, intensity: 1.15, beams: 8, motion: 0.8, particles: 0.6, haze: 0.6, logoScale: 1, logoY: 0, text: '', background: '#05040d', lasers: 0.85, equalizer: true, confetti: 0.3, bpm: 126 },
   },
   midnight: {
     label: 'Midnight',
     description: 'Azul profundo, violeta y blanco frío.',
-    config: { preset: 'midnight', colors: ['#2b4cff', '#7c5cff', '#dfe6ff'], speed: 0.55, intensity: 0.85, beams: 5, motion: 0.45, particles: 0.5, haze: 0.7, logoScale: 1, logoY: 0, text: '', background: '#03040b' },
+    config: { preset: 'midnight', colors: ['#2b4cff', '#7c5cff', '#dfe6ff'], speed: 0.55, intensity: 0.85, beams: 5, motion: 0.45, particles: 0.5, haze: 0.7, logoScale: 1, logoY: 0, text: '', background: '#03040b', lasers: 0.6, equalizer: true, confetti: 0.2, bpm: 110 },
   },
   'torero-classic': {
     label: 'Torero Classic',
     description: 'Iluminación cálida y protagonismo absoluto del logotipo.',
-    config: { preset: 'torero-classic', colors: ['#c9a96e', '#5a2533', '#f4ece0'], speed: 0.4, intensity: 0.7, beams: 4, motion: 0.35, particles: 0.3, haze: 0.45, logoScale: 1.2, logoY: 0, text: '', background: '#0e0809' },
+    config: { preset: 'torero-classic', colors: ['#c9a96e', '#5a2533', '#f4ece0'], speed: 0.4, intensity: 0.7, beams: 4, motion: 0.35, particles: 0.3, haze: 0.45, logoScale: 1.2, logoY: 0, text: '', background: '#0e0809', lasers: 0.25, equalizer: false, confetti: 0.25, bpm: 100 },
   },
 };
 
@@ -331,6 +339,11 @@ export interface ScreenStatus {
   memoryMb: number | null;
   errors: number;
   userAgent: string;
+  /** Espectáculo de Nochevieja: última orden aplicada, escena, sonido y precisión del reloj. */
+  showSeq?: number | null;
+  showScene?: string | null;
+  audio?: boolean | null;
+  clockMs?: number | null;
 }
 
 export const statusReportSchema = z.object({
@@ -347,6 +360,10 @@ export const statusReportSchema = z.object({
   memoryMb: z.number().min(0).max(1e6).nullable(),
   errors: z.number().int().min(0).max(1e6),
   userAgent: z.string().max(300),
+  showSeq: z.number().int().min(0).nullable().optional(),
+  showScene: z.string().max(20).nullable().optional(),
+  audio: z.boolean().nullable().optional(),
+  clockMs: z.number().min(0).max(1e7).nullable().optional(),
 });
 
 /** Lo que recibe un reproductor vinculado (sin datos de otras pantallas ni credenciales). */

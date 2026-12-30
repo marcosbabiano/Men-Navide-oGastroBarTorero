@@ -2,12 +2,12 @@
 rem ==========================================================================
 rem  GastroBar Torero - Reproductor de pantallas (Windows)
 rem  Abre /pantalla en Google Chrome a pantalla completa (modo quiosco).
-rem  1) Cambia la direccion de abajo por la de tu web (https://...).
+rem  1) La direccion ya apunta a la web publicada (cambiala si usas otro dominio).
 rem  2) Para que arranque solo: Win+R, escribe  shell:startup  y copia ahi
 rem     un acceso directo a este archivo.
 rem  Para salir del modo quiosco: Alt+F4.
 rem ==========================================================================
-set "WEB=https://TU-WEB.netlify.app/pantalla?kiosk=1"
+set "WEB=https://gastrobar-torero-navidad.netlify.app/pantalla?kiosk=1"
 
 set "CHROME=%ProgramFiles%\Google\Chrome\Application\chrome.exe"
 if not exist "%CHROME%" set "CHROME=%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe"

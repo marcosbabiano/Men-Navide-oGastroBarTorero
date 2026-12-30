@@ -3,6 +3,7 @@ import type { MediaAsset, SiteContent } from '../../shared/schema.ts';
 import type { ContentIssue } from '../../shared/completeness.ts';
 import type { Design, DesignSummary } from '../../shared/studio.ts';
 import type { PartyConfig, ScreenRecord, ScreenStatus, SignageConfig } from '../../shared/signage.ts';
+import type { ShowChannel, ShowCommand, ShowConfig, ShowLive, ShowVideo } from '../../shared/show.ts';
 
 export { HttpError };
 
@@ -41,6 +42,17 @@ export interface CommandBody {
   ref?: string;
   party?: PartyConfig | null;
   minutes?: number | null;
+}
+
+export interface ShowState {
+  config: ShowConfig;
+  revision: number;
+  updatedAt: string;
+  updatedBy: string;
+  live: ShowLive;
+  test: ShowLive;
+  videos: ShowVideo[];
+  serverTime: number;
 }
 
 export interface HistoryEntry {
@@ -95,6 +107,16 @@ export const adminApi = {
     call<{ summary: DesignSummary }>(`/designs/${encodeURIComponent(design.id)}`, { method: 'PUT', body: JSON.stringify({ design, thumb }) }),
   deleteDesign: (id: string) => call<{ deleted: string }>(`/designs/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   signage: () => call<SignageState>('/signage'),
+  show: () => call<ShowState>('/signage/show'),
+  saveShow: (config: ShowConfig, baseRevision: number) =>
+    call<{ revision: number; updatedAt: string; updatedBy: string; cachePurged: boolean }>('/signage/show/config', { method: 'PUT', body: JSON.stringify({ config, baseRevision }) }),
+  showCommand: (channel: ShowChannel, cmd: ShowCommand) =>
+    call<{ live: ShowLive; cachePurged: boolean; serverTime: number }>('/signage/show/command', { method: 'POST', body: JSON.stringify({ channel, ...cmd }) }),
+  createVideo: (name: string, bytes: number) => call<{ video: ShowVideo; chunkBytes: number }>('/signage/videos', { method: 'POST', body: JSON.stringify({ name, bytes }) }),
+  putVideoChunk: (id: string, n: number, data: Blob) =>
+    call<{ ok: true }>(`/signage/videos/${encodeURIComponent(id)}/${n}`, { method: 'PUT', body: data, headers: { 'Content-Type': 'application/octet-stream' } }),
+  completeVideo: (id: string) => call<{ video: ShowVideo }>(`/signage/videos/${encodeURIComponent(id)}/complete`, { method: 'POST' }),
+  deleteVideo: (id: string) => call<{ deleted: string }>(`/signage/videos/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   saveSignage: (config: SignageConfig, baseRevision: number) =>
     call<{ revision: number; updatedAt: string; updatedBy: string; cachePurged: boolean }>('/signage/config', { method: 'PUT', body: JSON.stringify({ config, baseRevision }) }),
   pairScreen: (code: string, name: string) => call<{ screen: ScreenView }>('/signage/pair', { method: 'POST', body: JSON.stringify({ code, name }) }),

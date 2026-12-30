@@ -13,6 +13,9 @@ import type { MediaAsset } from '../../shared/schema.ts';
 import { defaultSignage, publicSignage, resolveProgram, type ScreenDirectives, type SignageConfig } from '../../shared/signage.ts';
 import { Runner, type RunnerHandle, type RunnerReport } from './Runner.tsx';
 import type { RenderQuality } from './common.tsx';
+import { resolveShow, type ResolvedShow } from '../../shared/show.ts';
+import { ShowStage } from './show/ShowStage.tsx';
+import { useAudioUnlocked, useServerClock, useShowChannel, useVideoBlob } from './show/sync.ts';
 import { detectQuality, enterFullscreen, FpsMeter, keepAwake, LS, lsGet, lsSet, resolveQuality, screenResolution, sha256Hex, toggleFullscreen } from './device.ts';
 
 interface CachedState {
@@ -27,6 +30,8 @@ const params = new URLSearchParams(location.search);
 const KIOSK = params.get('kiosk') === '1';
 /** Prueba de una escena publicada concreta: /pantalla?escena=<id> (no afecta a las televisiones). */
 const FORCED_SCENE = params.get('escena');
+/** Pantallas de ensayo: /pantalla?canal=prueba sigue el canal de pruebas del espectáculo de Nochevieja. */
+const SHOW_CHANNEL = params.get('canal') === 'prueba' ? 'test' : 'live';
 const STARTED_AT = Date.now();
 
 function readCache(): CachedState | null {
@@ -90,6 +95,12 @@ export function PlayerApp() {
   const applied = useRef({ version: 0, seq: 0 });
 
   const now = useCallback(() => new Date(Date.now() + offset.current), []);
+  const nowMs = useCallback(() => Date.now() + offset.current, []);
+  const clockAccuracy = useServerClock(offset);
+  const show = useShowChannel(SHOW_CHANNEL);
+  const audio = useAudioUnlocked();
+  const showSeq = useRef<number | null>(null);
+  const showScene = useRef<string | null>(null);
 
   /* ---------- carga de datos ---------- */
   const saveCache = useCallback((patch: Partial<CachedState>) => {
@@ -124,14 +135,14 @@ export function PlayerApp() {
       saveCache({ payload: r.body });
       setOffline(false);
       // Si el reloj del portátil está muy desfasado y no hay latido, se corrige con la hora del servidor.
-      if (r.date && !lsGet(LS.token)) {
+      if (r.date && !lsGet(LS.token) && clockAccuracy.current === null) {
         const diff = Date.parse(r.date) - Date.now();
         if (Math.abs(diff) > 120_000) offset.current = diff;
       }
     } catch {
       setOffline(true);
     }
-  }, [saveCache]);
+  }, [saveCache, clockAccuracy]);
 
   useEffect(() => {
     void loadConfig();
@@ -173,6 +184,10 @@ export function PlayerApp() {
       memoryMb: mem ? Math.round(mem.usedJSHeapSize / 1048576) : null,
       errors: errors.current,
       userAgent: navigator.userAgent.slice(0, 300),
+      showSeq: showSeq.current,
+      showScene: showScene.current,
+      audio: audioRef.current,
+      clockMs: clockAccuracy.current,
     };
     try {
       const r = await getJson<{ serverTime: string }>('/api/screen/heartbeat', {
@@ -181,11 +196,11 @@ export function PlayerApp() {
         body: JSON.stringify(body),
       });
       if (r.status === 401) return unpair();
-      if (r.body?.serverTime) offset.current = Date.parse(r.body.serverTime) - Date.now();
+      if (r.body?.serverTime && clockAccuracy.current === null) offset.current = Date.parse(r.body.serverTime) - Date.now();
     } catch {
       setOffline(true);
     }
-  }, [unpair]);
+  }, [unpair, clockAccuracy]);
 
   const contentStamp = useRef<string | null | undefined>(undefined);
   const configRevRef = useRef(configRev);
@@ -377,6 +392,48 @@ export function PlayerApp() {
         : resolveProgram(config, directives, at),
     [config, directives],
   );
+  /* ---------- espectáculo de Nochevieja ---------- */
+  const audioRef = useRef(audio);
+  useEffect(() => {
+    audioRef.current = audio;
+  });
+  const showPayload = show.payload;
+  const [resolved, setResolved] = useState<ResolvedShow | null>(null);
+  useEffect(() => {
+    if (!showPayload || FORCED_SCENE) {
+      setResolved(null);
+      return;
+    }
+    const sig = (r: ResolvedShow) => `${r.on}|${r.key}|${r.countdown.running}|${r.countdown.zeroAt}|${r.countdown.running ? '' : r.countdown.remainingMs}|${r.celebrateAt}`;
+    let lastSig = '';
+    const run = () => {
+      const r = resolveShow(showPayload.config, showPayload.live, nowMs());
+      const k = sig(r);
+      if (k !== lastSig) {
+        lastSig = k;
+        setResolved(r);
+      }
+    };
+    run();
+    const id = window.setInterval(run, 250);
+    return () => clearInterval(id);
+  }, [showPayload, nowMs]);
+  const showOn = !!resolved?.on;
+  useEffect(() => {
+    showSeq.current = showPayload?.live.seq ?? null;
+    showScene.current = resolved?.on ? resolved.scene : null;
+  });
+  // Al cambiar la programación general, el canal del espectáculo lo avisa (también a las teles sin vincular).
+  const signageRev = showPayload?.signageRevision;
+  useEffect(() => {
+    if (signageRev !== undefined && configRevRef.current >= 0 && signageRev !== configRevRef.current) void loadConfig(signageRev);
+  }, [signageRev, loadConfig]);
+  useEffect(() => {
+    if (showOn) setOverlay(false);
+  }, [showOn]);
+  const video = useVideoBlob(showPayload?.video ?? null, showPayload?.config.sol.mode === 'upload');
+  const showData = useMemo(() => (data && showPayload ? { ...data, media: { ...data.media, ...showPayload.media } } : data), [data, showPayload]);
+
   const dataKey = `${configRev}|${payload?.publishedAt ?? ''}|${payload ? 1 : 0}|${directives?.version ?? 0}`;
   const paused = !!directives?.paused;
 
@@ -388,7 +445,18 @@ export function PlayerApp() {
   return (
     <div className={`frame ${controls ? '' : 'cursor-hidden'} ${paused ? 'is-paused' : ''}`} data-quality={quality} data-paired={token ? 'yes' : 'no'}>
       <div className="stage" style={{ transform: `translate(-50%, -50%) scale(${scale})` }}>
-        {data ? (
+        {showOn && resolved && showPayload && showData ? (
+          <ShowStage
+            config={showPayload.config}
+            resolved={resolved}
+            now={nowMs}
+            data={showData}
+            videoUrl={video.url}
+            solFallback={showPayload.live.solFallback}
+            quality={quality}
+            audio={audio}
+          />
+        ) : data ? (
           <Runner
             config={config}
             resolve={resolve}
@@ -470,7 +538,7 @@ export function PlayerApp() {
         </div>
       )}
 
-      <div className={`controls ${controls && !overlay ? 'is-on' : ''}`}>
+      <div className={`controls ${controls && !overlay && !showOn ? 'is-on' : ''}`}>
         <button onClick={() => void toggleFullscreen()} aria-label="Pantalla completa">
           ⛶ <span>Pantalla completa</span>
         </button>

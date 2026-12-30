@@ -2,13 +2,13 @@
 # ==========================================================================
 #  GastroBar Torero - Reproductor de pantallas (macOS)
 #  Abre /pantalla en Google Chrome a pantalla completa (modo quiosco).
-#  1) Cambia la dirección de abajo por la de tu web (https://...).
+#  1) La dirección ya apunta a la web publicada (cámbiala si usas otro dominio).
 #  2) La primera vez: clic derecho → Abrir (para autorizar el archivo).
 #  3) Para que arranque solo: Ajustes del Sistema → General → Ítems de inicio
 #     → «+» y elige este archivo.
 #  Para salir del modo quiosco: Cmd+Q.
 # ==========================================================================
-WEB="https://TU-WEB.netlify.app/pantalla?kiosk=1"
+WEB="https://gastrobar-torero-navidad.netlify.app/pantalla?kiosk=1"
 CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 
 if [ ! -x "$CHROME" ]; then

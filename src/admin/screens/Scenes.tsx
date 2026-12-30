@@ -439,9 +439,13 @@ export function PartyEditor({ party, onChange }: { party: PartyConfig; onChange:
         <Range label="Movimiento de los haces" value={party.motion} min={0} max={1} onChange={(v) => set('motion', v)} format={pct} />
         <Range label="Partículas" value={party.particles} min={0} max={1} onChange={(v) => set('particles', v)} format={pct} />
         <Range label="Niebla" value={party.haze} min={0} max={1} onChange={(v) => set('haze', v)} format={pct} />
+        <Range label="Láseres" value={party.lasers} min={0} max={1} onChange={(v) => set('lasers', v)} format={(v) => (v === 0 ? 'sin láseres' : pct(v))} />
+        <Range label="Confeti (ráfagas)" value={party.confetti} min={0} max={1} onChange={(v) => set('confetti', v)} format={(v) => (v === 0 ? 'sin confeti' : pct(v))} />
+        <Range label="Ritmo de la luz" value={party.bpm} min={60} max={150} step={1} onChange={(v) => set('bpm', v)} format={(v) => `${v} ppm`} />
         <Range label="Tamaño del logotipo" value={party.logoScale} min={0.3} max={1.6} onChange={(v) => set('logoScale', v)} format={pct} />
         <Range label="Posición vertical del logotipo" value={party.logoY} min={-0.3} max={0.3} step={0.01} onChange={(v) => set('logoY', v)} format={(v) => (v === 0 ? 'centrado' : v > 0 ? `${Math.round(v * 100)} % arriba` : `${Math.round(-v * 100)} % abajo`)} />
       </div>
+      <Toggle label="Ecualizador luminoso" checked={party.equalizer} onChange={(v) => set('equalizer', v)} hint="Barras de luz doradas en la parte inferior que siguen el ritmo (no usa micrófono)." />
       <TextField label="Texto opcional" value={party.text} max={80} onChange={(v) => set('text', v)} hint="Por ejemplo: «Nochevieja 2026». Vacío = solo el logotipo." />
       <p className="field__hint">La calidad gráfica (Alto, Equilibrado, Bajo consumo) se ajusta por televisión en Televisiones o en Configuración.</p>
     </Card>

@@ -82,9 +82,10 @@ export function createPublicHandler(deps: ApiDeps) {
   };
 }
 
-export function signageDepsOf(deps: Pick<ApiDeps, 'content' | 'purge' | 'now'>): SignageDeps {
+export function signageDepsOf(deps: Pick<ApiDeps, 'content' | 'purge' | 'now'> & Partial<Pick<ApiDeps, 'media'>>): SignageDeps {
   const repo = new ContentRepo(deps.content, deps.now);
   return {
+    media: deps.media,
     content: deps.content,
     purge: deps.purge,
     now: deps.now,

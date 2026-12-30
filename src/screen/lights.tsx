@@ -1,7 +1,7 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PartyConfig } from '../../shared/signage.ts';
 import { hexToRgb, PROFILES, useShaderCanvas } from './gl.ts';
-import { AMBIENT_FRAG, PARTY_FRAG } from './shaders.ts';
+import { AMBIENT_FRAG, CLUB_FRAG, GALA_FRAG } from './shaders.ts';
 import type { RenderQuality } from './common.tsx';
 
 const MOODS = {
@@ -81,9 +81,60 @@ export function PartyLights({ party, running, quality }: { party: PartyConfig; r
       uLogoY: party.logoY,
       uQuality: quality === 'low' ? 0 : 1,
       uBg: hexToRgb(party.background),
+      uLasers: quality === 'low' ? party.lasers * 0.6 : party.lasers,
+      uEq: party.equalizer ? 1 : 0,
+      uBpm: party.bpm,
     };
   }, [party, quality]);
-  const ref = useShaderCanvas({ frag: PARTY_FRAG, uniforms, running, profile: PROFILES[quality], onError: () => setFailed(true) });
+  const ref = useShaderCanvas({ frag: CLUB_FRAG, uniforms, running, profile: PROFILES[quality], onError: () => setFailed(true) });
   if (failed) return <Fallback colors={party.colors} bg={party.background} />;
+  return <canvas ref={ref} className="sc-gl" aria-hidden="true" />;
+}
+
+/** Fondo de gala del espectáculo de Nochevieja (rayos dorados, foco, bokeh y destellos). */
+export function GalaLight({
+  colors = ['#f2c879', '#fff1d6', '#b3263a'],
+  bg = '#070504',
+  reveal = 1,
+  revealMs = 0,
+  rays = 1,
+  focus = [0.5, 0.55],
+  bokeh = 1,
+  running,
+  quality,
+}: {
+  colors?: readonly [string, string, string];
+  bg?: string;
+  reveal?: number;
+  /** Entrada progresiva de la luz durante N ms desde el montaje. */
+  revealMs?: number;
+  rays?: number;
+  focus?: readonly [number, number];
+  bokeh?: number;
+  running: boolean;
+  quality: RenderQuality;
+}) {
+  const [failed, setFailed] = useState(false);
+  const born = useRef(0);
+  useEffect(() => {
+    born.current = performance.now();
+  }, []);
+  const uniforms = useCallback(
+    () => ({
+      uC0: hexToRgb(colors[0]),
+      uC1: hexToRgb(colors[1]),
+      uC2: hexToRgb(colors[2]),
+      uBg: hexToRgb(bg),
+      uReveal: revealMs > 0 ? reveal * Math.min(1, Math.pow((performance.now() - born.current) / revealMs, 1.6)) : reveal,
+      uRays: rays,
+      uFocusX: focus[0],
+      uFocusY: focus[1],
+      uBokeh: quality === 'low' ? bokeh * 0.6 : bokeh,
+      uQuality: quality === 'low' ? 0 : 1,
+    }),
+    [colors, bg, reveal, revealMs, rays, focus, bokeh, quality],
+  );
+  const ref = useShaderCanvas({ frag: GALA_FRAG, uniforms, running, profile: { ...PROFILES[quality], fps: Math.min(PROFILES[quality].fps, 50) }, onError: () => setFailed(true) });
+  if (failed) return <Fallback colors={colors} bg={bg} />;
   return <canvas ref={ref} className="sc-gl" aria-hidden="true" />;
 }

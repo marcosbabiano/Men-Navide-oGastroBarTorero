@@ -169,6 +169,7 @@ const NAV = [
   { href: '#/campana', key: 'campana', label: 'Campaña', icon: '✦' },
   { href: '#/estudio', key: 'estudio', label: 'Estudio', icon: '✎' },
   { href: '#/pantallas', key: 'pantallas', label: 'Pantallas', icon: '▭' },
+  { href: '#/nochevieja', key: 'nochevieja', label: 'Nochevieja', icon: '✺' },
   { href: '#/publicar', key: 'publicar', label: 'Publicar', icon: '↑' },
 ];
 
@@ -248,6 +249,13 @@ function Shell({ onLogout, reauth, onReauthed }: { onLogout: () => void; reauth:
       view = (
         <Suspense fallback={<p className="muted">Cargando el Gestor de Pantallas…</p>}>
           <ScreensRoutes path={route.path} />
+        </Suspense>
+      );
+      break;
+    case 'nochevieja':
+      view = (
+        <Suspense fallback={<p className="muted">Cargando el espectáculo de Nochevieja…</p>}>
+          <ScreensRoutes path={['pantallas', 'nochevieja']} />
         </Suspense>
       );
       break;
@@ -350,7 +358,7 @@ function Shell({ onLogout, reauth, onReauthed }: { onLogout: () => void; reauth:
             </button>
           </div>
         )}
-        <main id="admin-main" className={`content ${(section === 'estudio' && route.path[1]) || section === 'pantallas' || section === 'reservas' ? 'content--wide' : ''}`} tabIndex={-1}>
+        <main id="admin-main" className={`content ${(section === 'estudio' && route.path[1]) || section === 'pantallas' || section === 'nochevieja' || section === 'reservas' ? 'content--wide' : ''}`} tabIndex={-1}>
           {view}
         </main>
       </div>

@@ -22,10 +22,12 @@ import { SignageProvider, useSignage } from './state.tsx';
 import { ago, clock, NumberField, playlistName, sceneName } from './helpers.tsx';
 import { EventEditor, EventsList, SceneEditor, ScenesList } from './Scenes.tsx';
 import { PlaylistEditor, PlaylistsList, SchedulesView } from './Programs.tsx';
+import { ShowControl } from './ShowControl.tsx';
 import '../../screen/screen.css';
 
 const TABS = [
   { key: 'panel', label: 'Panel de control' },
+  { key: 'nochevieja', label: '🎆 Nochevieja' },
   { key: 'escenas', label: 'Escenas', also: ['eventos'] },
   { key: 'programaciones', label: 'Programaciones', also: ['horarios'] },
   { key: 'televisiones', label: 'Televisiones' },
@@ -64,6 +66,9 @@ function ScreensShell({ path }: { path: string[] }) {
       break;
     case 'configuracion':
       view = <SettingsView />;
+      break;
+    case 'nochevieja':
+      view = <ShowControl />;
       break;
     default:
       view = <ControlPanel />;

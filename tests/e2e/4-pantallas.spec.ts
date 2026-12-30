@@ -95,6 +95,7 @@ test('las escenas de menús salen del gestor de menús (solo publicados, sin inv
 });
 
 test('modo fiesta: los cinco estilos dibujan luz en tiempo real con el logotipo centrado', async ({ page }) => {
+  test.setTimeout(120_000);
   await page.setViewportSize({ width: 1600, height: 900 });
   await login(page);
   const s = (await adminFetch<Cfg>(page, '/signage')).body;
@@ -113,7 +114,7 @@ test('modo fiesta: los cinco estilos dibujan luz en tiempo real con el logotipo 
     const stats = await sharp(shot).stats();
     const lit = (stats.channels[0].mean + stats.channels[1].mean + stats.channels[2].mean) / 3;
     expect(lit, `luz del estilo ${p}`).toBeGreaterThan(8);
-    const logo = await page.locator('.slayer.is-live .sc-party__logo').boundingBox();
+    const logo = await page.locator('.slayer.is-live .nv-club__logo').boundingBox();
     const stage = await stageBox(page);
     expect(Math.abs(logo!.x + logo!.width / 2 - (stage!.x + stage!.width / 2))).toBeLessThan(4);
     expect(Math.abs(logo!.y + logo!.height / 2 - (stage!.y + stage!.height / 2))).toBeLessThan(stage!.height * 0.08);

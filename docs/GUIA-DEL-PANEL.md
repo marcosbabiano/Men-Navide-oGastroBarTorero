@@ -134,6 +134,14 @@ En **Diseños guardados** tienes miniatura, nombre, formato, fecha y las accione
 
 Los cambios de escenas y programaciones se aplican con **Guardar cambios** (barra amarilla); las órdenes del panel de control son inmediatas. Guía completa e instalación en el local: `docs/PANTALLAS.md`.
 
+## Nochevieja (espectáculo en las televisiones)
+
+Menú **Nochevieja** (`/admin#/nochevieja`): vista previa y escena en pantalla, botones grandes
+(«INICIAR ESPECTÁCULO», «INICIAR CAMPANADAS», «MODO FIESTA», «DETENER TODO»…), cuenta atrás con pausa y
+reinicio, fuente de la Puerta del Sol, estado de cada televisión y toda la configuración (fecha y hora,
+textos, foto de la vaca, vídeos). «MODO PRUEBA» ensaya solo en `/pantalla?canal=prueba`.
+Guía completa: [`NOCHEVIEJA.md`](NOCHEVIEJA.md).
+
 ## Calendario de Navidad
 
 **Calendario** (en el menú lateral) muestra en la web qué días se pueden pedir los menús de Navidad y qué días abrís. **Es solo informativo**: no indica plazas ni disponibilidad de reserva.

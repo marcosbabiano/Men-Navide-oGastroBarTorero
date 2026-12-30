@@ -8,7 +8,8 @@ import { PARTY_PRESETS } from '../../shared/signage.ts';
 import type { Scene } from '../../shared/signage.ts';
 import { eventDateParts, menuPages, upcomingEvents } from './engine.ts';
 import { Letters, Logo, Photo, Qr, type SceneProps, Sparkles, Star } from './common.tsx';
-import { LogoLight, PartyLights } from './lights.tsx';
+import { LogoLight } from './lights.tsx';
+import { ClubParty } from './show/ShowStage.tsx';
 import { RaffleSceneView } from './raffle.tsx';
 
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
@@ -263,12 +264,8 @@ function PartyScene(props: SceneProps<'party'>) {
   const { scene, data } = props;
   const p = scene.party ?? PARTY_PRESETS['gold-night'].config;
   return (
-    <div className="sc sc-party" style={{ background: p.background }}>
-      <PartyLights party={p} running={props.live && !props.paused} quality={props.quality} />
-      <div className="sc-party__center" style={{ transform: `translateY(${-p.logoY * 1080}px)` }}>
-        <Logo content={data.content} data={data} scale={p.logoScale} className="sc-party__logo anim-logo" />
-        {p.text && <p className="sc-party__text anim-up" style={{ animationDelay: '1.2s' }}>{p.text}</p>}
-      </div>
+    <div className="sc sc-party">
+      <ClubParty party={p} data={data} running={props.live && !props.paused} quality={props.quality} />
     </div>
   );
 }

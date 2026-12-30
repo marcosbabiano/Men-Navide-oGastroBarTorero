@@ -1,0 +1,88 @@
+# Nochevieja 2026 · Espectáculo en las televisiones
+
+Guía rápida para la noche del 31 de diciembre. Todo se controla desde el ordenador; las televisiones
+cambian solas en unos 2 segundos, sin recargar.
+
+## 1. Abrir el panel de control
+
+- Entra en **`/admin`** con tu usuario de administrador → menú **Nochevieja**
+  (también en *Pantallas → 🎆 Nochevieja*). Dirección directa: `/admin#/nochevieja`.
+- Arriba eliges el destino de las órdenes:
+  - **EN DIRECTO**: todas las televisiones del local.
+  - **MODO PRUEBA**: solo las pantallas abiertas con `/pantalla?canal=prueba` (para ensayar sin tocar las del local).
+
+## 2. Abrir las televisiones
+
+- En cada tele (portátil + HDMI con Chrome): `https://gastrobar-torero-navidad.netlify.app/pantalla`
+  - O con los lanzadores `scripts/pantalla/iniciar-pantalla-mac.command` / `iniciar-pantalla-windows.bat`,
+    que abren Chrome en modo quiosco con el sonido permitido.
+- Pulsa **F** para pantalla completa. **Haz un clic en la tele** para activar el sonido
+  (los navegadores no dejan sonar nada hasta que alguien interactúa; con los lanzadores no hace falta).
+- Las televisiones vinculadas (*Pantallas → Televisiones*) informan en el panel de si están conectadas,
+  si han recibido la última orden («Al día»), si tienen sonido y la precisión de su reloj.
+  Las teles sin vincular también siguen el espectáculo, pero no informan de su estado.
+- En modo espectáculo la tele no muestra botones, menús ni avisos.
+
+## 3. Escenas
+
+| Escena | Qué muestra |
+| --- | --- |
+| **A · Presentación de la vaca** | La **foto original** de la vaca (súbela en *A · Presentación* → «Foto original de la vaca») en un marco dorado con revelado de luz, el espacio para el **eslogan corporativo** (vacío = no se muestra) y el texto animado. Sin foto, el marco muestra el logotipo. |
+| **B · Cuenta atrás** | Reloj dorado HH:MM:SS. En el último minuto, número gigante con anillo; en los últimos 10 s, tic sonoro. Al llegar a cero, **¡Las campanadas!** con las 12 uvas (una cada 3 s) y campana sintetizada. |
+| **C · Puerta del Sol** | La emisión elegida (YouTube, enlace de vídeo o vídeo subido). Si no arranca, se corta o no permite insertarse, pasa sola a la **escena propia**: reloj dorado con la hora de Madrid, bola que baja y uvas. Reintenta la emisión cada 90 s. |
+| **D · ¡Feliz Año Nuevo!** | Fuegos artificiales, confeti, luces doradas y el año. Después vuelve **solo** al modo fiesta. |
+| **Modo fiesta** | Focos, láseres en abanico, niebla, destellos, ecualizador luminoso y ráfagas de confeti. Pensado para toda la noche (sin destellos rápidos). |
+
+## 4. Botones
+
+- **INICIAR ESPECTÁCULO** → presentación de la vaca (precampanadas).
+- **INICIAR CUENTA ATRÁS** → reloj hacia la hora oficial.
+- **INICIAR CAMPANADAS** → Puerta del Sol (lanza el vídeo/emisión seleccionado).
+- **¡FELIZ AÑO NUEVO!** → celebración inmediata.
+- **MODO FIESTA**.
+- **DETENER TODO** → las teles vuelven a su programación habitual.
+- **Vista previa + ENVIAR A TODAS LAS TELES**: eliges una escena, la ves en la vista previa y la envías.
+- **Cuenta atrás**: *Hora oficial (automática)*, *Pausar / Reanudar*, *Reiniciar* e *Inicio manual* (prueba de N segundos).
+- **Forzar la escena propia de Nochevieja**: si la emisión falla.
+
+## 5. Qué pasa solo (aunque se corte internet)
+
+Con la hora configurada (por defecto **1 de enero de 2027, 00:00:00, hora de Madrid**):
+
+1. A las 00:00:00 la cuenta atrás llega a cero → 12 campanadas con uvas.
+2. 36 s después (configurable) → **¡Feliz Año Nuevo!** desde la vaca, la cuenta atrás o la Puerta del Sol.
+   En la Puerta del Sol se suma el *retraso de la emisión* (si el directo va por detrás del reloj).
+3. 120 s después (configurable) → **modo fiesta**.
+
+Cada televisión calcula esto con su reloj sincronizado con el servidor (varias mediciones; se elige la de
+menor latencia), así que todas cambian a la vez aunque se pierda la conexión.
+**Piloto automático** (opcional): si nadie ha encendido el espectáculo, las teles entran solas en la
+cuenta atrás N minutos antes. «Detener todo» lo desactiva para esa noche.
+
+## 6. Ensayo recomendado (hoy)
+
+1. Abre una pantalla de prueba: `/pantalla?canal=prueba`.
+2. En el panel, **MODO PRUEBA** → *Inicio manual* de 20 s → mira las campanadas, la celebración y el modo fiesta.
+3. Si usas YouTube, pega el enlace en *C · Puerta del Sol*, guarda y pulsa **INICIAR CAMPANADAS** en modo prueba:
+   si el propietario no permite insertarlo, verás la escena propia (eso es lo que pasaría en directo).
+4. Vuelve a **EN DIRECTO** para la noche.
+
+## 7. Cómo funciona por dentro (técnico)
+
+- **Sin servicios nuevos ni de pago**: reutiliza Netlify Functions + Netlify Blobs + caché de la CDN, como el resto de pantallas.
+- Estado en directo: `signage/show/live/<live|test>` en Blobs. Cada orden se escribe con control de concurrencia,
+  incrementa una secuencia y **purga la caché** de la CDN para ese canal.
+- Las teles consultan `GET /api/screen/show/<canal>` cada 2 s (respuesta cacheada en la CDN: casi no consume
+  funciones) y guardan una copia local para seguir si se cae la red. Reintentos con espera progresiva.
+- Hora: `GET /api/screen/time` (sin caché), sincronización al arrancar y cada 5 minutos.
+- Vídeos subidos: troceados en 3 MB (límite de Netlify Functions) en el store `torero-media`;
+  cada tele los descarga completos al arrancar y los reproduce desde memoria. Máximo 250 MB (MP4 H.264 o WebM).
+- Seguridad: las órdenes exigen sesión de administrador + cabecera anti-CSRF. La CSP permite solo
+  `www.youtube.com` / `www.youtube-nocookie.com` como marcos y vídeo `https:` / `blob:`.
+- No se ha cambiado ninguna variable de entorno ni credencial. Las reservas, menús y la portada no se han tocado.
+
+## 8. Pendiente de vosotros
+
+- **Subir la foto original de la vaca** (*A · Presentación*).
+- **Escribir el eslogan corporativo** (el campo está vacío a propósito).
+- Elegir la fuente de la Puerta del Sol (por defecto, la escena propia, que no depende de nadie).

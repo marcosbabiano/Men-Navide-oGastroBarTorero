@@ -81,6 +81,17 @@ Los números de cada participación son **correlativos** (000, 001, 002…). Los
 ### Transiciones
 Fundido cinematográfico, revelado con máscara, barrido, aparición por capas, profundidad/parallax, escala suave, desplazamiento editorial y transición de luz. «Automática» elige según el tipo de escena. La siguiente escena se monta oculta y sus imágenes se decodifican **antes** de mostrarse: no hay pantallazos en blanco.
 
+### Modo fiesta (club)
+
+Focos móviles, abanico de láseres, haces de suelo, niebla, destellos, ecualizador luminoso y ráfagas de
+confeti, todo en tiempo real. Ajustable en la escena (láseres, confeti, ritmo de la luz en ppm,
+ecualizador). Los cambios de luz son suaves (sin parpadeos rápidos) para poder estar toda la noche.
+
+### Nochevieja
+
+El espectáculo de Nochevieja se superpone a la programación de todas las teles mientras está activo.
+Ver [`NOCHEVIEJA.md`](NOCHEVIEJA.md).
+
 ## 5. Eventos
 **Escenas → Eventos**: nombre, descripción, fecha, hora, imagen del artista, imagen de fondo, texto destacado, estado, periodo de promoción (desde/hasta; sin «hasta» se anuncia hasta el día del evento), orden y estilo visual. «Crear escena de este evento» genera su escena. Los eventos aparecen en las programaciones que incluyan una escena «Evento» o «Próximos eventos».
 

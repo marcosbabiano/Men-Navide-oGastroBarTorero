@@ -42,6 +42,8 @@ import { buildMediaMap, mediaMapForRefs } from '../shared/public.ts';
 import type { ImageRef, MediaAsset, SiteContent } from '../shared/schema.ts';
 import { ApiError, errorResponse, json, noStore, readJson } from './http.ts';
 import type { KV } from './repo.ts';
+import type { BinaryKV } from './media.ts';
+import { handleShowAdmin, handleShowScreen, type ShowDeps } from './show.ts';
 
 export const SIGNAGE_TAG = 'torero-signage';
 export const screenTag = (id: string) => `torero-screen-${id}`;
@@ -356,6 +358,20 @@ export interface SignageDeps {
   now?: () => Date;
   readPublished: () => Promise<{ content: SiteContent; publishedAt: string | null } | null>;
   readUploads: () => Promise<MediaAsset[]>;
+  /** Vídeos del espectáculo de Nochevieja (troceados en el store de imágenes). */
+  media?: BinaryKV;
+}
+
+function showDepsOf(deps: SignageDeps, repo: SignageRepo): ShowDeps {
+  return {
+    content: deps.content,
+    media: deps.media ?? null,
+    purge: deps.purge,
+    now: deps.now,
+    readSignageRevision: async () => (await repo.readConfig()).revision,
+    readPublished: deps.readPublished,
+    readUploads: deps.readUploads,
+  };
 }
 
 const cdn = (tags: string[], sMaxAge = 300): Record<string, string> => ({
@@ -382,6 +398,9 @@ export function createScreenHandler(deps: SignageDeps) {
     const url = new URL(req.url);
     const path = url.pathname.replace(/\/+$/, '');
     const method = req.method.toUpperCase();
+
+    const show = await handleShowScreen(req, path, showDepsOf(deps, repo));
+    if (show) return show;
 
     if (path === '/api/screen/config') {
       if (method !== 'GET') throw new ApiError(405, 'method_not_allowed', 'Usa GET.');
@@ -443,6 +462,9 @@ export async function handleSignageAdmin(req: Request, path: string, who: string
   const now = deps.now ?? (() => new Date());
   const repo = new SignageRepo(deps.content, now);
   const method = req.method.toUpperCase();
+
+  const show = await handleShowAdmin(req, path, who, showDepsOf(deps, repo));
+  if (show) return show;
 
   if (path === '/signage') {
     if (method !== 'GET') throw new ApiError(405, 'method_not_allowed', 'Usa GET.');

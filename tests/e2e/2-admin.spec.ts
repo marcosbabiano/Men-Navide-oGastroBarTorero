@@ -83,6 +83,8 @@ test('editar horarios, textos y subir una imagen persisten y se publican', async
   await page.getByRole('switch', { name: /Horario confirmado/ }).click();
   await page.getByRole('button', { name: '+ Añadir horario especial' }).click();
   await page.getByLabel('Nombre (opcional)').fill('Nochebuena');
+  // La web oculta los horarios especiales pasados: se usa una fecha futura para que la prueba no dependa del día.
+  await page.getByLabel('Fecha', { exact: true }).fill(`${new Date().getFullYear() + 1}-12-24`);
   await page.goto('/admin#/textos');
   await page.getByLabel('Titular · principal').fill('cada reencuentro');
   await page.goto('/admin#/multimedia');
