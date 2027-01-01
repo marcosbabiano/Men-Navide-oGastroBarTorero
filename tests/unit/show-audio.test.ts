@@ -264,6 +264,14 @@ describe('planificador del ordenador del DJ', () => {
     expect(plan(c, l, end, new Set(), new Map([[M1, T + 3000]]))).toEqual([]);
   });
 
+  it('módulo desactivado: el ordenador del DJ no reproduce nada', () => {
+    const c = { ...cfg, enabled: false };
+    const l = applyShowCommand(live({ scene: 'party' }), cfg, { action: 'audio-play', cue: 'grapes' }, new Date(T), 'a');
+    expect(plan(cfg, l, T + 4000).some((x) => x.cue === 'grapes')).toBe(true);
+    expect(plan(c, l, T + 4000)).toEqual([]);
+    expect(plan(c, live({ scene: 'countdown', sceneAt: iso(T) }), ZERO - 8000)).toEqual([]);
+  });
+
   it('la pista manual anterior sigue sonando hasta que empieza la nueva', () => {
     const c = withAudio(cfg, { autoChimes: false, autoNewYear: false });
     let l = applyShowCommand(live({ scene: 'party' }), c, { action: 'audio-play', cue: 'grapes' }, new Date(T), 'a');

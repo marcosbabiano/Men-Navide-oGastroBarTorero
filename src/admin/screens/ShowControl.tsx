@@ -151,8 +151,45 @@ function useShowState() {
     [toast],
   );
 
+  /**
+   * Interruptor general del módulo. Al desactivarlo se detiene todo (teles y sonido del DJ, en directo y en prueba)
+   * y las televisiones vuelven a su programación habitual. Solo cambia `enabled`: no guarda otros cambios pendientes.
+   */
+  const setModule = useCallback(
+    async (enabled: boolean) => {
+      if (!state) return false;
+      setBusy(true);
+      try {
+        if (!enabled) {
+          for (const ch of ['live', 'test'] as const) {
+            const r = await adminApi.showCommand(ch, { action: 'stop' });
+            setState((s) => (s ? { ...s, [ch]: r.live } : s));
+          }
+        }
+        const fresh = await adminApi.show();
+        const config = { ...fresh.config, enabled };
+        const r = await adminApi.saveShow(config, fresh.revision);
+        setState((s) => (s ? { ...s, config, revision: r.revision } : s));
+        setDraft((d) => (d ? { ...d, enabled } : d));
+        toast.show({
+          kind: 'success',
+          title: enabled ? 'Módulo de Nochevieja activado' : 'Módulo de Nochevieja desactivado',
+          text: enabled ? 'Ya puedes usar el espectáculo. Las teles siguen con su programación hasta que pulses una escena.' : 'Las televisiones vuelven a su programación habitual en unos segundos.',
+        });
+        return true;
+      } catch (e) {
+        toast.show({ kind: 'error', title: 'No se pudo cambiar el módulo', text: (e as Error).message });
+        void load(true);
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [state, toast, load],
+  );
+
   const now = useCallback(() => Date.now() + offset.current, []);
-  return { now, state, draft, error, saving, busy, online, dirty, issues, update, save, send, reload: () => load(true), refresh: () => load(false), discard: () => state && setDraft(state.config), offset };
+  return { now, setModule, state, draft, error, saving, busy, online, dirty, issues, update, save, send, reload: () => load(true), refresh: () => load(false), discard: () => state && setDraft(state.config), offset };
 }
 
 export type ShowStateApi = ReturnType<typeof useShowState>;
@@ -237,6 +274,25 @@ export function ShowControl() {
 
   const { config } = st.state;
   const draft = st.draft;
+
+  if (config.enabled === false) {
+    return (
+      <div className="nvc nvc--disabled">
+        <Card>
+          <p className="nvc-head__eyebrow">Nochevieja · Módulo desactivado</p>
+          <h1 className="nvc-head__title">El módulo de Nochevieja está desactivado</h1>
+          <p>
+            Las televisiones muestran su programación habitual (Programaciones y Escenas). No se enciende nada de Nochevieja: ni el espectáculo, ni el
+            piloto automático, ni el sonido del ordenador del DJ. La configuración se conserva para la próxima vez.
+          </p>
+          <button type="button" className="abtn abtn--primary" disabled={st.busy} onClick={() => void st.setModule(true)}>
+            Activar el módulo de Nochevieja
+          </button>
+        </Card>
+      </div>
+    );
+  }
+
   const live = st.state[channel];
   const now = nowRef();
   const resolved = resolveShow(config, live, now);
@@ -261,6 +317,24 @@ export function ShowControl() {
             {!st.online && <strong className="nvc-warn">Sin conexión con el servidor: reintentando…</strong>}
           </p>
         </div>
+        <button
+          type="button"
+          className="abtn abtn--small nvc-module-off"
+          disabled={st.busy}
+          onClick={async () => {
+            if (
+              await confirm({
+                title: '¿Desactivar el módulo de Nochevieja?',
+                text: 'Se detiene todo (teles y sonido del DJ, en directo y en prueba) y las televisiones vuelven a su programación habitual. La configuración se conserva y puedes volver a activarlo cuando quieras.',
+                confirmLabel: 'Desactivar módulo',
+                danger: true,
+              })
+            )
+              void st.setModule(false);
+          }}
+        >
+          Desactivar módulo
+        </button>
         <div className="nvc-channel" role="radiogroup" aria-label="Destino de las órdenes">
           <button type="button" role="radio" aria-checked={isLive} className={isLive ? 'is-on' : ''} onClick={() => void switchChannel('live')}>
             <strong>EN DIRECTO</strong>

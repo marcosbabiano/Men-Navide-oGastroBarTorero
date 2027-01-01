@@ -3,6 +3,15 @@
 Guía rápida para la noche del 31 de diciembre. Todo se controla desde el ordenador; las televisiones
 cambian solas en unos 2 segundos, sin recargar.
 
+## 0. Activar o desactivar el módulo (después de Nochevieja)
+
+En `/admin#/nochevieja`, arriba a la derecha, **«Desactivar módulo»**: se detiene todo (teles y sonido del DJ,
+en directo y en prueba) y **las televisiones vuelven solas a su programación habitual** (Programaciones y Escenas),
+sin recargarlas. Con el módulo desactivado no se enciende nada de Nochevieja: ni el modo fiesta, ni el piloto
+automático, ni el sonido del ordenador del DJ. La configuración se conserva: para volver a usarlo, entra en
+Nochevieja y pulsa **«Activar el módulo de Nochevieja»** (las teles siguen con su programación hasta que pulses una
+escena).
+
 ## 1. Abrir el panel de control
 
 - Entra en **`/admin`** con tu usuario de administrador → menú **Nochevieja**

@@ -45,6 +45,23 @@ describe('espectáculo de Nochevieja: hora y resolución', () => {
     expect(resolveShow(auto, { ...defaultShowLive(), stoppedAt: new Date(ZERO - 3 * 60_000).toISOString() }, ZERO - 2 * 60_000).on).toBe(false);
   });
 
+  it('módulo desactivado: las teles ignoran el espectáculo (modo fiesta, piloto automático) y solo se acepta «detener»', () => {
+    const off = { ...cfg, enabled: false, autopilot: { enabled: true, minutesBefore: 5 } };
+    // Encendido y en modo fiesta desde Nochevieja: con el módulo desactivado vuelve la programación habitual.
+    const party = live({ scene: 'party', sceneAt: new Date(ZERO - 3600_000).toISOString() });
+    expect(resolveShow(cfg, party, ZERO + 86_400_000).on).toBe(true);
+    expect(resolveShow(off, party, ZERO + 86_400_000).on).toBe(false);
+    // Ni el piloto automático.
+    expect(resolveShow(off, defaultShowLive(), ZERO - 60_000).on).toBe(false);
+    expect(() => applyShowCommand(party, off, { action: 'scene', scene: 'countdown' }, at('2027-01-01T18:00:00Z'), 'a')).toThrow(/desactivado/);
+    expect(applyShowCommand(party, off, { action: 'stop' }, at('2027-01-01T18:00:00Z'), 'a').active).toBe(false);
+    // Configuraciones guardadas antes de existir el interruptor: se leen como activadas.
+    const { enabled: _omit, ...old } = cfg;
+    void _omit;
+    expect(showConfigSchema.parse(old).enabled).toBe(true);
+    expect(showConfigSchema.parse(off).enabled).toBe(false);
+  });
+
   it('a la hora: campanadas → ¡Feliz Año Nuevo! → modo fiesta, sin depender de la red', () => {
     const l = live({ scene: 'countdown', sceneAt: new Date(ZERO - 600_000).toISOString() });
     expect(resolveShow(cfg, l, ZERO - 1000).phase).toBe('before');

@@ -104,6 +104,12 @@ export function defaultAudioConfig(): AudioConfig {
 export const MASCOT_NEXT = ['countdown', 'cow', 'party'] as const;
 
 export const showConfigSchema = z.object({
+  /**
+   * Interruptor general del módulo de Nochevieja. Desactivado, las televisiones lo ignoran por completo (también el
+   * piloto automático y el sonido del DJ) y muestran su programación habitual. Las configuraciones antiguas, sin este
+   * campo, se leen como activadas.
+   */
+  enabled: z.boolean().default(true),
   /** Día y hora exactos de las campanadas (hora de Madrid). */
   chimeDate: date,
   chimeTime: timeSec,
@@ -158,6 +164,7 @@ export type ShowConfig = z.infer<typeof showConfigSchema>;
 
 export function defaultShowConfig(): ShowConfig {
   return {
+    enabled: true,
     chimeDate: '2027-01-01',
     chimeTime: '00:00:00',
     celebrateAfterSeconds: 36,
@@ -276,6 +283,9 @@ function setScene(next: ShowLive, cur: ShowLive, scene: ShowScene, nowMs: number
 
 /** Aplica una orden del panel (servidor). `now` es la hora del servidor. */
 export function applyShowCommand(cur: ShowLive, cfg: ShowConfig, cmd: ShowCommand, now: Date, who: string): ShowLive {
+  if (cfg.enabled === false && cmd.action !== 'stop' && cmd.action !== 'audio-stop') {
+    throw new Error('El módulo de Nochevieja está desactivado. Actívalo en el panel para usarlo.');
+  }
   const iso = now.toISOString();
   const nowMs = now.getTime();
   const next: ShowLive = structuredClone(cur);
@@ -443,6 +453,10 @@ export const MASCOT_DURATION_MS = MASCOT_VIDEO.durationMs;
 export const MASCOT_TAIL_MS = 600;
 
 export function resolveShow(cfg: ShowConfig, live: ShowLive, nowMs: number): ResolvedShow {
+  // Módulo desactivado: las teles siguen con su programación habitual pase lo que pase.
+  if (cfg.enabled === false) {
+    return { on: false, scene: live.scene, key: 'off', startedAt: 0, countdown: currentCountdown(cfg, live, nowMs), celebrateAt: null, phase: 'before', source: 'off' };
+  }
   // Escena programada con margen (sincronizada con el sonido): hasta su hora se sigue viendo la anterior.
   if (live.before && live.scene !== 'mascot' && nowMs < Date.parse(live.sceneAt)) {
     return resolveShow(cfg, { ...live, active: live.before.active, scene: live.before.scene, sceneAt: live.before.sceneAt, before: null }, nowMs);

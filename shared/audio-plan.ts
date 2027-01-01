@@ -53,6 +53,8 @@ export function planAudio(
   /** Pistas que ya están sonando en este ordenador: clave → hora (servidor, ms) a la que empezaron. */
   started: ReadonlyMap<string, number> = new Map(),
 ): PlannedCue[] {
+  // Módulo de Nochevieja desactivado: no suena nada (ni manual ni automático).
+  if (cfg.enabled === false) return [];
   const dur = (c: AudioCue) => durations[c] ?? BUILTIN_AUDIO[c].durationMs;
   const a = live.audio;
   const manualStart = a.startAt ? Date.parse(a.startAt) : null;

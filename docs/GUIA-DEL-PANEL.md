@@ -142,6 +142,9 @@ reinicio, fuente de la Puerta del Sol, estado de cada televisión y toda la conf
 textos, foto de la vaca, vídeos). «MODO PRUEBA» ensaya solo en `/pantalla?canal=prueba`.
 Guía completa: [`NOCHEVIEJA.md`](NOCHEVIEJA.md).
 
+Pasada la Nochevieja, pulsa **«Desactivar módulo»** (arriba a la derecha): las televisiones vuelven a su programación
+habitual y el módulo queda apagado (ni modo fiesta ni piloto automático) hasta que lo vuelvas a activar.
+
 ## Calendario de Navidad
 
 **Calendario** (en el menú lateral) muestra en la web qué días se pueden pedir los menús de Navidad y qué días abrís. **Es solo informativo**: no indica plazas ni disponibilidad de reserva.

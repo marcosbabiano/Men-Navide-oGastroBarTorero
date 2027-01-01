@@ -134,3 +134,28 @@ test('mascota en las teles (en silencio) y CONTROL DE AUDIO por el ordenador del
   await expect(tv.getByTestId('show-stage')).toHaveCount(0, { timeout: 15_000 });
   expect(errors).toEqual([]);
 });
+
+test('desactivar el módulo de Nochevieja devuelve las teles a su programación habitual', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const admin = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  await login(admin);
+  await admin.goto('/admin#/nochevieja');
+  // Espectáculo encendido en directo (modo fiesta) y una tele mostrándolo.
+  await admin.getByRole('button', { name: /MODO FIESTA/ }).click();
+  const tv = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  await tv.goto('/pantalla?kiosk=1');
+  await expect(tv.getByTestId('show-stage')).toHaveAttribute('data-scene', 'party', { timeout: 15_000 });
+
+  await admin.getByRole('button', { name: 'Desactivar módulo' }).click();
+  await admin.getByRole('button', { name: 'Desactivar módulo', exact: true }).last().click();
+  await expect(admin.getByRole('heading', { name: 'El módulo de Nochevieja está desactivado' })).toBeVisible();
+  // La tele vuelve sola a sus escenas habituales, sin recargarla.
+  await expect(tv.getByTestId('show-stage')).toHaveCount(0, { timeout: 15_000 });
+  await expect(tv.locator('.slayer.is-live')).toBeVisible();
+
+  // Se puede volver a activar; las teles siguen con su programación hasta que se pulse una escena.
+  await admin.getByRole('button', { name: 'Activar el módulo de Nochevieja' }).click();
+  await expect(admin.getByRole('button', { name: 'Desactivar módulo' })).toBeVisible();
+  await tv.waitForTimeout(3000);
+  await expect(tv.getByTestId('show-stage')).toHaveCount(0);
+});
